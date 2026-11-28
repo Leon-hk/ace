@@ -448,7 +448,6 @@ function StudyPage({ studyModule, onQuizActive, streak, retrying, deleting, onDe
   const [lastFeedback, setLastFeedback] = useState<AnswerFeedback | null>(null);
   const [sessionCorrect, setSessionCorrect] = useState(0);
   const [sessionDone, setSessionDone] = useState(false);
-  const [quizBuddyHidden, setQuizBuddyHidden] = useState(false);
   const quizActive = lesson !== null && !sessionDone;
 
   useEffect(() => {
@@ -539,7 +538,6 @@ function StudyPage({ studyModule, onQuizActive, streak, retrying, deleting, onDe
       setQuestionIndex(0);
       resetQuestion();
       setSessionCorrect(0);
-      setQuizBuddyHidden(false);
       setSessionDone(false);
       window.scrollTo(0, 0);
     } catch (error) {
@@ -676,7 +674,7 @@ function StudyPage({ studyModule, onQuizActive, streak, retrying, deleting, onDe
                 className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-module-line bg-module-panel px-3 py-2 text-sm font-bold text-module-muted hover:bg-module-soft hover:text-module-ink disabled:opacity-50"
               >
                 <X aria-hidden="true" size={16} />
-                Exit quiz
+                Exit
               </button>
             </div>
             <div className="relative h-3.5 overflow-hidden rounded-full bg-module-soft">
@@ -689,36 +687,6 @@ function StudyPage({ studyModule, onQuizActive, streak, retrying, deleting, onDe
                 <div className="absolute inset-x-2 top-1 h-1 rounded-full bg-white/40" />
               </motion.div>
             </div>
-
-            {!quizBuddyHidden && (
-              <AceBuddy
-                onDismiss={() => {
-                  setQuizBuddyHidden(true);
-                  questionHeading.current?.focus({ preventScroll: true });
-                }}              mood={
-                  !lastResult
-                    ? 'idle'
-                    : lastResult.diagnosis === 'critical_gap'
-                    ? 'alert'
-                    : lastResult.diagnosis === 'lucky_guess'
-                    ? 'sleepy'
-                    : lastResult.diagnosis === 'mastered'
-                    ? 'happy'
-                    : 'thinking'
-                }
-                message={
-                  !lastResult
-                    ? `Answer the question for “${activeTopic.chapterTitle}”. You can also rate your confidence.`
-                    : lastResult.diagnosis === 'critical_gap'
-                    ? `You felt sure about that answer. We’ll review this topic sooner.`
-                    : lastResult.diagnosis === 'lucky_guess'
-                    ? `Good guess! We’ll revisit this soon so it sticks.`
-                    : lastResult.diagnosis === 'mastered'
-                    ? `Nice work! You can wait a little longer before reviewing this topic.`
-                    : `Keep practicing. I’ll recommend reviewing this topic sooner.`
-                }
-              />
-            )}
 
             {lesson?.summary && (
               <StudySummaryPanel
@@ -862,9 +830,6 @@ function StudyPage({ studyModule, onQuizActive, streak, retrying, deleting, onDe
               <div>
                 <p className="mb-2 text-sm font-bold text-module">{courseTitle}</p>
                 <h1 id="path-title" className="text-4xl font-black tracking-tight text-module-ink sm:text-5xl">Your learning path</h1>
-                {topics.length > 0 && (
-                  <p className="mt-3 text-sm text-module-muted">Choose a chapter to practice, or start with ACE’s recommendation.</p>
-                )}
               </div>
               <AceBuddy {...dashboardBuddy} playful />
             </div>

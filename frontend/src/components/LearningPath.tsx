@@ -46,7 +46,6 @@ export function LearningPath({ topics, recommendedChapterId, dailyProgress, onSt
               </svg>
             )}
             <button type="button" className="lesson-stop" onClick={() => onStart(chapterId)}>
-              {recommended && <span className="lesson-callout">Practice next</span>}
               <span className={`lesson-disc ${recommended ? 'lesson-disc--recommended' : ''}`}>
                 <svg className="lesson-ring" viewBox="0 0 100 100" aria-hidden="true">
                   <path className="lesson-ring-track" d={progressArc} />

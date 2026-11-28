@@ -137,10 +137,14 @@ export function FeedbackSheet({
               aria-expanded={explanationOpen}
               aria-controls={explanationId}
               onClick={() => setExplanationOpen((open) => !open)}
-              className="mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-white/70 px-3 py-1.5 text-sm font-bold hover:bg-white"
+              className="mt-2 inline-flex cursor-pointer items-center gap-1.5 py-1.5 text-sm font-bold"
             >
-              {explanationOpen ? 'Hide explanation' : 'Show explanation'}
-              <ChevronDown aria-hidden="true" size={15} className={explanationOpen ? 'rotate-180' : undefined} />
+              {explanationOpen ? 'Hide' : 'Explanation'}
+              <ChevronDown
+                aria-hidden="true"
+                size={15}
+                className={explanationOpen ? 'rotate-180' : undefined}
+              />
             </button>
             <div id={explanationId} hidden={!explanationOpen}>
               {explanationOpen && (
