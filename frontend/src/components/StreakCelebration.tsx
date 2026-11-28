@@ -1,5 +1,6 @@
 import { motion, useReducedMotion } from 'framer-motion';
 import { AceBuddy } from './AceBuddy';
+import { dailyBuddyMessage } from '../lib/buddyMessages';
 import { StreakIcon } from './AppHeader';
 import { Confetti } from './Confetti';
 
@@ -26,7 +27,7 @@ export function StreakCelebration({ streak, onDismiss }: { streak: number; onDis
             <span className="flex"><StreakIcon size={34} /></span>
             {streak} {streak === 1 ? 'day' : 'days'} in a row
           </div>
-          <AceBuddy mood="happy" message="Nice work! Your streak is secured for today." />
+          <AceBuddy mood="happy" message={dailyBuddyMessage('streakExtended')} />
         </div>
         <button
           type="button"

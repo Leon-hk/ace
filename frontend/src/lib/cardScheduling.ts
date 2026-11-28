@@ -89,10 +89,16 @@ export function availableQuestions(
   solved: ReadonlySet<string>,
   limit = CHAPTER_DAILY_GOAL,
 ) {
+  const unfinished = questions.filter(({ id }) => !solved.has(id));
+  const candidatesForPass = unfinished.length ? unfinished : questions;
+  const available = candidatesForPass.filter(({ id }) => {
+    const card = cards[id];
+    return card?.known !== false || card.dueAt <= now;
+  });
+  // Keep retry delays while there is other material to practice. An exhausted pool can retry immediately.
+  const practicePool = available.length ? available : candidatesForPass;
   const pools = new Map<string, Question[]>();
-  for (const question of questions) {
-    const card = cards[question.id];
-    if (solved.has(question.id) || (card?.known === false && card.dueAt > now)) continue;
+  for (const question of practicePool) {
     const subtopic = question.subtopic ?? '';
     const group = pools.get(subtopic) ?? [];
     group.push(question);

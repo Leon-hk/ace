@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
-import { ArrowRight, ChevronDown, Trash2 } from 'lucide-react';
+import { ArrowRight, ChevronDown, Trash2, X } from 'lucide-react';
 import {
   type Confidence,
   type HlrUpdateResult,
@@ -16,14 +16,14 @@ import { FeedbackSheet, feedbackHeight } from './components/FeedbackSheet';
 import { LessonComplete } from './components/LessonComplete';
 import { UploadModal } from './components/UploadModal';
 
-import { AppHeader, StreakButton } from './components/AppHeader';
+import { AppHeader } from './components/AppHeader';
 import { ModuleLibrary } from './components/ModuleLibrary';
 import { DeleteConfirmationDialog } from './components/DeleteConfirmationDialog';
 import { RenameModuleDialog } from './components/RenameModuleDialog';
 import { ProcessingIndicator } from './components/ProcessingIndicator';
 import { availableQuestions, scheduleReview, solvedInCurrentPass } from './lib/cardScheduling';
 import { studyNow, useStudyClock } from './lib/studyClock';
-import { CHAPTER_DAILY_GOAL, getChapterDailyProgress, getDailyStreak, type DailyStreak } from './lib/streak';
+import { CHAPTER_DAILY_GOAL, getChapterDailyProgress, getDailyStreak, localCalendarDay, type DailyStreak } from './lib/streak';
 import { SignIn } from './components/SignIn';
 import { createModule, demoModuleId, getModuleRecall, getRecommendedChapter, markCourseRecent, moduleHref, readModuleId, readRecentCourses, saveRecentCourses, type StudyModule, type StudyTopic } from './lib/modules';
 import {
@@ -94,6 +94,7 @@ function Library({ account, onSignedOut }: { account: Account; onSignedOut: () =
   const streak = useMemo(() => getDailyStreak(Object.values(details), streakNow), [details, streakNow]);
 
   const [moduleId, setModuleId] = useState(readModuleId);
+  const [quizActive, setQuizActive] = useState(false);
   const [recentCourses, setRecentCourses] = useState(() => markCourseRecent(readRecentCourses(account.username), readModuleId()));
 
   useEffect(() => saveRecentCourses(account.username, recentCourses), [account.username, recentCourses]);
@@ -317,6 +318,7 @@ function Library({ account, onSignedOut }: { account: Account; onSignedOut: () =
       <div data-theme={activeModule?.color ?? 'iris'} className="min-h-screen bg-module-page text-module-ink antialiased selection:bg-module-soft">
         <AppHeader
           inModule={Boolean(moduleId)}
+          quizActive={quizActive}
           streak={streak}
           username={account.username}
           onUpload={(activeModule || (!moduleId && courses)) ? () => setUploadOpen(true) : undefined}
@@ -337,6 +339,7 @@ function Library({ account, onSignedOut }: { account: Account; onSignedOut: () =
               <StudyPage
                 key={activeModule.id}
                 studyModule={activeModule}
+                onQuizActive={setQuizActive}
                 streak={streak}
                 retrying={retrying}
                 deleting={deleting}
@@ -402,6 +405,7 @@ function Library({ account, onSignedOut }: { account: Account; onSignedOut: () =
 
 interface StudyPageProps {
   studyModule: StudyModule;
+  onQuizActive: (active: boolean) => void;
   retrying: string;
   deleting: string;
   onDelete: (upload: Upload) => void;
@@ -414,13 +418,14 @@ interface StudyPageProps {
 type Lesson = {
   topic: StudyTopic;
   bank: Question[];
+  goalAlreadyMetOnDay: number | null;
   solved: Set<string>;
   summary: string;
   path: string;
   sessionId: string;
 };
 
-function StudyPage({ studyModule, streak, retrying, deleting, onDelete, onRetry, onSynced, onSaved }: StudyPageProps) {
+function StudyPage({ studyModule, onQuizActive, streak, retrying, deleting, onDelete, onRetry, onSynced, onSaved }: StudyPageProps) {
   const { courseTitle, topics } = studyModule;
   const processing = studyModule.uploads.some(isPending);
   const [now, setNow] = useStudyClock(5_000);
@@ -428,7 +433,6 @@ function StudyPage({ studyModule, streak, retrying, deleting, onDelete, onRetry,
   const [lesson, setLesson] = useState<Lesson | null>(null);
   const [loadingLesson, setLoadingLesson] = useState(false);
   const [lessonError, setLessonError] = useState('');
-  const [lessonNotice, setLessonNotice] = useState('');
   const [questionIndex, setQuestionIndex] = useState(0);
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
   const [writtenAnswer, setWrittenAnswer] = useState('');
@@ -443,6 +447,13 @@ function StudyPage({ studyModule, streak, retrying, deleting, onDelete, onRetry,
   const [lastFeedback, setLastFeedback] = useState<AnswerFeedback | null>(null);
   const [sessionCorrect, setSessionCorrect] = useState(0);
   const [sessionDone, setSessionDone] = useState(false);
+  const [quizBuddyHidden, setQuizBuddyHidden] = useState(false);
+  const quizActive = lesson !== null && !sessionDone;
+
+  useEffect(() => {
+    onQuizActive(quizActive);
+    return () => onQuizActive(false);
+  }, [onQuizActive, quizActive]);
   const [celebratedStreak, setCelebratedStreak] = useState<number | null>(null);
 
   const [pending, setPending] = useState(false);
@@ -480,7 +491,6 @@ function StudyPage({ studyModule, streak, retrying, deleting, onDelete, onRetry,
     if (!topic) return;
     setLoadingLesson(true);
     setLessonError('');
-    setLessonNotice('');
     const request = new AbortController();
     requestRef.current = request;
     const path = unitPath(studyModule.id, topic.uploadId, topic.unitId);
@@ -515,11 +525,9 @@ function StudyPage({ studyModule, streak, retrying, deleting, onDelete, onRetry,
       }
       const solved = solvedInCurrentPass(detail.attempts, chapterId, questions, startedAt);
       const queue = availableQuestions(questions, cards, startedAt, subtopicProgress, solved);
-      if (!queue.length) {
-        setLessonNotice(`No cards are ready in “${topic.chapterTitle}” right now. Try another chapter or come back in a bit.`);
-        return;
-      }
+      const correctToday = getChapterDailyProgress(detail.attempts, startedAt).get(chapterId) ?? 0;
       setLesson({
+        goalAlreadyMetOnDay: correctToday >= CHAPTER_DAILY_GOAL ? localCalendarDay(startedAt) : null,
         topic: { ...lessons[0], cards, subtopicProgress, questions: queue, questionCount: questions.length },
         bank: questions,
         solved,
@@ -531,6 +539,7 @@ function StudyPage({ studyModule, streak, retrying, deleting, onDelete, onRetry,
       setQuestionIndex(0);
       resetQuestion();
       setSessionCorrect(0);
+      setQuizBuddyHidden(false);
       setSessionDone(false);
       window.scrollTo(0, 0);
     } catch (error) {
@@ -645,6 +654,7 @@ function StudyPage({ studyModule, streak, retrying, deleting, onDelete, onRetry,
             correct={sessionCorrect}
             total={totalQuestions}
             chapterGoalMet={(chapterDailyProgress.get(activeTopic.chapterId) ?? 0) >= CHAPTER_DAILY_GOAL}
+            bonusRound={lesson?.goalAlreadyMetOnDay === localCalendarDay(now)}
             streakIncreased={celebrationForSession.current !== null}
             streak={streak.days}
             onDone={leaveSession}
@@ -658,53 +668,57 @@ function StudyPage({ studyModule, streak, retrying, deleting, onDelete, onRetry,
             exit={{ opacity: 0, y: -12 }}
             className="mx-auto max-w-2xl space-y-5"
           >
-            {/* Fortschrittsbalken wie bei Duolingo */}
-            <div className="flex items-center gap-4">
+            <div className="flex justify-end">
               <button
+                type="button"
                 onClick={leaveSession}
                 disabled={pending}
-                className="rounded-xl px-2 py-1.5 text-lg font-semibold text-slate-400 transition hover:bg-stone-200/60 hover:text-slate-900"
-                aria-label="End lesson"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-module-line bg-module-panel px-3 py-2 text-sm font-bold text-module-muted hover:bg-module-soft hover:text-module-ink disabled:opacity-50"
               >
-                ✕
+                <X aria-hidden="true" size={16} />
+                Exit quiz
               </button>
-              <div className="relative h-3.5 flex-1 overflow-hidden rounded-full bg-module-soft">
-                <motion.div
-                  className="absolute inset-y-0 left-0 rounded-full bg-module"
-                  initial={false}
-                  animate={{ width: `${Math.max(progress * 100, 4)}%` }}
-                  transition={{ type: 'spring', stiffness: 160, damping: 22 }}
-                >
-                  <div className="absolute inset-x-2 top-1 h-1 rounded-full bg-white/40" />
-                </motion.div>
-              </div>
-              <StreakButton streak={streak} size={23} />
+            </div>
+            <div className="relative h-3.5 overflow-hidden rounded-full bg-module-soft">
+              <motion.div
+                className="absolute inset-y-0 left-0 rounded-full bg-module"
+                initial={false}
+                animate={{ width: `${Math.max(progress * 100, 4)}%` }}
+                transition={{ type: 'spring', stiffness: 160, damping: 22 }}
+              >
+                <div className="absolute inset-x-2 top-1 h-1 rounded-full bg-white/40" />
+              </motion.div>
             </div>
 
-            <AceBuddy
-              mood={
-                !lastResult
-                  ? 'idle'
-                  : lastResult.diagnosis === 'critical_gap'
-                  ? 'alert'
-                  : lastResult.diagnosis === 'lucky_guess'
-                  ? 'sleepy'
-                  : lastResult.diagnosis === 'mastered'
-                  ? 'happy'
-                  : 'thinking'
-              }
-              message={
-                !lastResult
-                  ? `Answer the question for “${activeTopic.chapterTitle}”. You can also rate your confidence.`
-                  : lastResult.diagnosis === 'critical_gap'
-                  ? `You felt sure about that answer. We’ll review this topic sooner.`
-                  : lastResult.diagnosis === 'lucky_guess'
-                  ? `Good guess! We’ll revisit this soon so it sticks.`
-                  : lastResult.diagnosis === 'mastered'
-                  ? `Nice work! You can wait a little longer before reviewing this topic.`
-                  : `Keep practicing. I’ll recommend reviewing this topic sooner.`
-              }
-            />
+            {!quizBuddyHidden && (
+              <AceBuddy
+                onDismiss={() => {
+                  setQuizBuddyHidden(true);
+                  questionHeading.current?.focus({ preventScroll: true });
+                }}              mood={
+                  !lastResult
+                    ? 'idle'
+                    : lastResult.diagnosis === 'critical_gap'
+                    ? 'alert'
+                    : lastResult.diagnosis === 'lucky_guess'
+                    ? 'sleepy'
+                    : lastResult.diagnosis === 'mastered'
+                    ? 'happy'
+                    : 'thinking'
+                }
+                message={
+                  !lastResult
+                    ? `Answer the question for “${activeTopic.chapterTitle}”. You can also rate your confidence.`
+                    : lastResult.diagnosis === 'critical_gap'
+                    ? `You felt sure about that answer. We’ll review this topic sooner.`
+                    : lastResult.diagnosis === 'lucky_guess'
+                    ? `Good guess! We’ll revisit this soon so it sticks.`
+                    : lastResult.diagnosis === 'mastered'
+                    ? `Nice work! You can wait a little longer before reviewing this topic.`
+                    : `Keep practicing. I’ll recommend reviewing this topic sooner.`
+                }
+              />
+            )}
 
             {lesson?.summary && <StudySummaryPanel key={lesson.path} text={lesson.summary} />}
 
@@ -718,7 +732,7 @@ function StudyPage({ studyModule, streak, retrying, deleting, onDelete, onRetry,
                 transition={{ type: 'spring', stiffness: 320, damping: 30 }}
                 className="rounded-3xl border border-stone-200 bg-white p-6 shadow-sm sm:p-7"
               >
-                <h2 ref={questionHeading} className="scroll-mt-24 text-xl font-bold leading-snug text-slate-900">
+                <h2 ref={questionHeading} tabIndex={-1} className="scroll-mt-24 text-xl font-bold leading-snug text-slate-900">
                   {currentQuestion.prompt}
                 </h2>
 
@@ -869,7 +883,6 @@ function StudyPage({ studyModule, streak, retrying, deleting, onDelete, onRetry,
               <div className="path-backdrop px-4 pt-10 sm:px-8">
                 {loadingLesson && <p role="status" className="mb-4 text-sm">Loading chapter …</p>}
                 {lessonError && <p role="alert" className="mb-4 text-sm text-rose-700">{lessonError}</p>}
-                {lessonNotice && <p role="status" className="mb-4 rounded-xl bg-module-soft p-3 text-sm text-module-ink">{lessonNotice}</p>}
                 {topics.length > 0 ? (
                   <LearningPath topics={topics} recommendedChapterId={recommendedTopic?.chapterId}
                     dailyProgress={chapterDailyProgress}

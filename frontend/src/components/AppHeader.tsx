@@ -1,10 +1,12 @@
 import { useId, useRef } from 'react';
 import { AceBuddy } from './AceBuddy';
+import { dailyBuddyMessage } from '../lib/buddyMessages';
 import type { DailyStreak } from '../lib/streak';
 import { Pencil, Upload, X } from 'lucide-react';
 
 interface AppHeaderProps {
   inModule: boolean;
+  quizActive?: boolean;
   streak?: DailyStreak;
   onUpload?: () => void;
   onRename?: () => void;
@@ -33,11 +35,7 @@ export function StreakButton({ streak, size = 26 }: { streak: DailyStreak; size?
   const titleId = useId();
   const { days, practicedToday } = streak;
   const title = `${days} ${days === 1 ? 'day' : 'days'} in a row`;
-  const message = practicedToday
-    ? 'Your streak is secured for today! Want to keep going? Pick another lesson to practice.'
-    : days > 0
-      ? 'Reach your daily goal in a chapter to keep your streak going. I’m rooting for you!'
-      : 'Reach your daily goal in a chapter to start your streak. Let’s give it a go!';
+  const message = dailyBuddyMessage(practicedToday ? 'streakSecured' : days > 0 ? 'streakPending' : 'streakNotStarted');
 
   return (
     <>
@@ -81,7 +79,7 @@ export function StreakButton({ streak, size = 26 }: { streak: DailyStreak; size?
   );
 }
 
-export function AppHeader({ inModule, streak, onUpload, onRename, username, onSignOut }: AppHeaderProps) {
+export function AppHeader({ inModule, quizActive = false, streak, onUpload, onRename, username, onSignOut }: AppHeaderProps) {
   return (
     <header className="sticky top-0 z-30 border-b border-module-line bg-module-page/95 backdrop-blur-md">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 sm:px-6">
@@ -94,20 +92,22 @@ export function AppHeader({ inModule, streak, onUpload, onRename, username, onSi
         </div>
         {username && <div className="flex flex-wrap items-center gap-2">
           {streak && <StreakButton streak={streak} />}
-          {inModule && onRename && (
+          {!quizActive && inModule && onRename && (
             <button type="button" onClick={onRename} aria-label="Edit module" title="Edit module" className="cursor-pointer rounded-xl p-2 text-ace-strong hover:bg-ace-soft">
               <Pencil aria-hidden="true" size={17} />
             </button>
           )}
-          {inModule && onUpload && (
+          {!quizActive && inModule && onUpload && (
             <button type="button" onClick={onUpload} className="flex items-center gap-1.5 rounded-xl bg-ace px-3 py-2 text-xs font-bold text-white hover:bg-ace-strong">
               <Upload aria-hidden="true" size={15} />
               Upload PDF
             </button>
           )}
-          <button type="button" onClick={onSignOut} title={`Signed in as ${username}`} className="rounded-xl px-2 py-2 text-xs font-bold text-ace-strong hover:bg-ace-soft">
-            Sign out
-          </button>
+          {!quizActive && (
+            <button type="button" onClick={onSignOut} title={`Signed in as ${username}`} className="rounded-xl px-2 py-2 text-xs font-bold text-ace-strong hover:bg-ace-soft">
+              Sign out
+            </button>
+          )}
         </div>}
       </div>
     </header>

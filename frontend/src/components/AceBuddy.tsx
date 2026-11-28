@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
+import { X } from 'lucide-react';
 
 export type BuddyMood = 'idle' | 'happy' | 'alert' | 'sleepy' | 'thinking';
 
@@ -7,6 +8,7 @@ interface AceBuddyProps {
   mood: BuddyMood;
   message: string;
   playful?: boolean;
+  onDismiss?: () => void;
 }
 
 const eyes: Record<BuddyMood, string> = {
@@ -17,7 +19,7 @@ const eyes: Record<BuddyMood, string> = {
   thinking: 'M43 55h.1m24 0h.1',
 };
 
-export function AceBuddy({ mood, message, playful = false }: AceBuddyProps) {
+export function AceBuddy({ mood, message, playful = false, onDismiss }: AceBuddyProps) {
   const reduceMotion = useReducedMotion();
   const [hovered, setHovered] = useState(false);
   const expression = playful && hovered ? 'happy' : mood;
@@ -64,6 +66,17 @@ export function AceBuddy({ mood, message, playful = false }: AceBuddyProps) {
         <div className="mb-1 text-sm font-extrabold text-teal-900">ACE</div>
         <p className="text-sm leading-snug text-slate-700">{message}</p>
       </div>
+      {onDismiss && (
+        <button
+          type="button"
+          onClick={onDismiss}
+          aria-label="Hide ACE for this round"
+          title="Hide ACE for this round"
+          className="ml-auto shrink-0 self-start rounded-lg p-1.5 text-slate-600 hover:bg-ace-soft"
+        >
+          <X aria-hidden="true" size={17} />
+        </button>
+      )}
     </motion.div>
   );
 }

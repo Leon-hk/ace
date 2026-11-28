@@ -2,6 +2,7 @@ import { motion } from 'framer-motion';
 import { ArrowRight } from 'lucide-react';
 import { StreakIcon } from './AppHeader';
 import { AceBuddy } from './AceBuddy';
+import { dailyBuddyMessage } from '../lib/buddyMessages';
 import { AnimatedNumber } from './AnimatedNumber';
 import { Confetti } from './Confetti';
 
@@ -11,19 +12,25 @@ interface LessonCompleteProps {
   total: number;
   streak: number;
   chapterGoalMet: boolean;
+  bonusRound: boolean;
   streakIncreased: boolean;
   onDone: () => void;
 }
 
-export function LessonComplete({ topicTitle, correct, total, streak, chapterGoalMet, streakIncreased, onDone }: LessonCompleteProps) {
+export function LessonComplete({ topicTitle, correct, total, streak, chapterGoalMet, bonusRound, streakIncreased, onDone }: LessonCompleteProps) {
   const perfect = correct === total;
-  const message = chapterGoalMet
-    ? `I’m proud of you! You reached today’s goal in “${topicTitle}”. Keep practicing here or pick another chapter.`
-    : perfect
-    ? `You got every question right in “${topicTitle}”!`
-    : correct > 0
-    ? `Well done on “${topicTitle}”! We’ll review the tricky parts next time.`
-    : `“${topicTitle}” was tough today. You can try this lesson again anytime.`;
+  const title = bonusRound
+    ? 'Bonus round complete!'
+    : chapterGoalMet ? '100% · Daily goal complete!' : perfect ? 'Perfect round!' : 'Round complete!';
+  const message = bonusRound
+    ? dailyBuddyMessage('bonusRound')
+    : chapterGoalMet
+      ? dailyBuddyMessage(streakIncreased ? 'chapterGoal' : 'anotherChapterGoal')
+      : perfect
+        ? `You got every question right in “${topicTitle}”!`
+        : correct > 0
+          ? `Well done on “${topicTitle}”! We’ll review the tricky parts next time.`
+          : `“${topicTitle}” was tough today. You can try this chapter again anytime.`;
 
   return (
     <motion.div
@@ -42,7 +49,7 @@ export function LessonComplete({ topicTitle, correct, total, streak, chapterGoal
         transition={{ delay: 0.15 }}
         className="text-3xl font-black tracking-tight text-slate-900"
       >
-        {chapterGoalMet ? '100% · Daily goal complete!' : perfect ? 'Perfect round!' : 'Round complete!'}
+        {title}
       </motion.h1>
 
       <div className="w-full text-left">
