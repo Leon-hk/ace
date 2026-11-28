@@ -1,6 +1,4 @@
-fastapi
-uvicorn
+boto3
+botocore
 pypdf
-openai
 python-dotenv
-python-multipart
