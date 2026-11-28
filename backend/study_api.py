@@ -119,7 +119,11 @@ def grade_question(question, index, answer):
             raise HTTPException(422, "Bitte wähle eine gültige Antwort aus.")
         correct = answer == str(index)
         solution = options[index]
-    return {"correct": correct, "answer": solution, "explanation": question["explanation"]}
+    return {
+        "correct": correct,
+        "answer": solution,
+        "explanation": question.get("explanation") or question["correct_answer"],
+    }
 
 
 def grade_answer(store, user_id, course_id, upload_id, unit_id, question, index, answer):

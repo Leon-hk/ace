@@ -58,7 +58,7 @@ def assess_answer(question, answer):
     context = {
         "question": question["question"],
         "reference_answer": question["correct_answer"],
-        "reference_explanation": question["explanation"],
+        "reference_explanation": question.get("explanation") or question["correct_answer"],
         "student_answer": answer,
     }
     schema = AnswerAssessment.model_json_schema()

@@ -151,7 +151,6 @@ QUESTION_BATCH_TOOL = {
                                 "question",
                                 "options",
                                 "correct_answer",
-                                "explanation",
                             ],
                         },
                     }
