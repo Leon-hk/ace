@@ -783,16 +783,6 @@ function StudyPage({ studyModule, onQuizActive, streak, retrying, deleting, onDe
 
                 {!currentQuestion.options.length && (
                   <div className="mt-5 space-y-3">
-                    {!lastResult && (
-                      <button
-                        type="button"
-                        disabled={pending}
-                        onClick={() => void handleSubmitAnswer(true)}
-                        className="inline-flex min-h-11 cursor-pointer items-center rounded-xl border border-b-2 border-module-strong bg-module-soft px-5 py-2 text-sm font-extrabold text-module-ink transition-colors hover:bg-module-strong hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-module-strong disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        I don’t know
-                      </button>
-                    )}
                     <textarea
                       aria-label="Your answer"
                       placeholder="Type your answer"
@@ -837,6 +827,16 @@ function StudyPage({ studyModule, onQuizActive, streak, retrying, deleting, onDe
                       {pending ? (currentQuestion.options.length ? 'Checking …' : 'Reviewing your answer …') : 'Check answer'}
                       <ArrowRight className="h-4 w-4" />
                     </button>
+                    {!currentQuestion.options.length && (
+                      <button
+                        type="button"
+                        disabled={pending}
+                        onClick={() => void handleSubmitAnswer(true)}
+                        className="mt-2 flex min-h-11 w-full cursor-pointer items-center justify-center rounded-xl border border-b-2 border-module-strong bg-module-soft px-5 py-2 text-sm font-extrabold text-module-ink transition-colors hover:bg-module-strong hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-module-strong disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        I don’t know
+                      </button>
+                    )}
                     {saveError && <p role="alert" className="mt-3 text-sm font-semibold text-rose-700">{saveError}</p>}
                   </div>
                 )}
