@@ -192,19 +192,18 @@ export function moduleHref(id: string) {
   return `#/courses/${id}`;
 }
 
-export function spaceHref(id: string) {
-  return `${moduleHref(id)}/space`;
-}
-
-export function getSpaceChapterId(courseId: string, topics: readonly Pick<StudyTopic, 'chapterTitle' | 'chapterId'>[]) {
-  if (courseId !== demoModuleId) return undefined;
-  return topics.find((topic) => topic.chapterTitle.trim().toLowerCase() === 'prozesse und prozessorverwaltung')?.chapterId;
+export function spaceHref(id: string, uploadId: string, unitId: string) {
+  return `${moduleHref(id)}/space/${encodeURIComponent(uploadId)}/${encodeURIComponent(unitId)}`;
 }
 
 export function readModuleRoute(hash = window.location.hash) {
-  const match = /^#\/(?:courses|modules)\/([a-z0-9-]+)(\/space)?\/?$/.exec(hash);
+  const match = /^#\/(?:courses|modules)\/([a-z0-9-]+)(\/space(?:\/([^/]+)\/([^/]+))?)?\/?$/.exec(hash);
   const id = match?.[1] ?? null;
-  return { moduleId: id === 'operating-systems' ? demoModuleId : id, space: Boolean(match?.[2]) };
+  return {
+    moduleId: id === 'operating-systems' ? demoModuleId : id,
+    space: Boolean(match?.[2]),
+    spaceChapter: match?.[3] && match[4] ? `${match[3]}/${match[4]}` : null,
+  };
 }
 
 export function readModuleId() {

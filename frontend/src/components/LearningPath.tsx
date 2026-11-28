@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 import { Check, Rocket } from 'lucide-react';
-import { getSpaceChapterId, spaceHref, type StudyTopic } from '../lib/modules';
+import { spaceHref, type StudyTopic } from '../lib/modules';
 import { CHAPTER_DAILY_GOAL } from '../lib/streak';
 import { unitPath } from '../lib/studyApi';
 import { StudySummaryPanel } from './StudySummaryPanel';
@@ -26,7 +26,6 @@ export function LearningPath({ courseId, topics, recommendedChapterId, dailyProg
   }
 
   const stations = [...chapters.entries()];
-  const spaceChapterId = getSpaceChapterId(courseId, topics);
   return (
     <ol className="learning-path">
       {stations.map(([chapterId, lessons], index) => {
@@ -75,12 +74,10 @@ export function LearningPath({ courseId, topics, recommendedChapterId, dailyProg
                     unitPath={unitPath(courseId, chapter.uploadId, chapter.unitId)}
                   />
                 </div>
-                {chapterId === spaceChapterId && (
-                  <a href={spaceHref(courseId)}
-                    className="mx-auto mt-2 flex w-fit items-center gap-1.5 rounded-xl border border-module-line bg-module-panel px-3 py-1.5 text-xs font-bold text-module hover:bg-module-soft">
-                    <Rocket size={14} aria-hidden="true" /> Take me to space
-                  </a>
-                )}
+                <a href={spaceHref(courseId, chapter.uploadId, chapter.unitId)}
+                  className="mx-auto mt-2 flex w-fit items-center gap-1.5 rounded-xl border border-module-line bg-module-panel px-3 py-1.5 text-xs font-bold text-module hover:bg-module-soft">
+                  <Rocket size={14} aria-hidden="true" /> Take me to space
+                </a>
               </div>
             </div>
           </li>

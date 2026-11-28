@@ -40,7 +40,7 @@
   font: 700 0.8rem ui-monospace, monospace;
 }
 
-.space-quest :is(button, a, input) {
+.space-quest :is(button, a) {
   padding: 0.45rem 0.7rem;
   border: 1px solid #696282;
   border-radius: var(--radius-lg);
@@ -80,6 +80,7 @@
   inset: 0;
   display: grid;
   place-items: center;
+  align-items: safe center;
   overflow: auto;
   padding: 0.65rem;
   background: #101224b3;
@@ -100,13 +101,39 @@
   line-height: 1.45;
 }
 
-.space-message .space-wrong { color: #ffc0b5; }
 .space-answer { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.55rem; }
-.space-answer input { min-width: 7rem; flex: 1; background: #101329; }
 
-.space-footer { margin-top: 0.75rem; text-align: center; }
+.space-footer { display: flex; align-items: center; gap: 0.75rem; margin-top: 0.75rem; }
+.space-footer button { flex-shrink: 0; margin-inline-start: auto; }
 .space-footer button:not(:disabled) { border-color: #d6ae66; color: #ffe29e; }
+.space-hint { color: #c1bcd5; font-size: 0.9rem; }
 
 @media (max-width: 560px) {
   .space-message p { font-size: 0.8rem; }
+}
+
+.space-launch { margin: 2rem auto; }
+.space-quest .space-wrong { color: #ffc0b5; }
+.space-options { display: grid; gap: 0.4rem; margin-bottom: 0.65rem; }
+.space-option {
+  display: flex;
+  align-items: baseline;
+  gap: 0.55rem;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid #696282;
+  border-radius: var(--radius-lg);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.space-option:has(input:checked) { border-color: #d6ae66; background: #362a49; }
+.space-option input { accent-color: #ffe29e; }
+.space-answer { align-items: center; }
+.space-written {
+  width: 100%;
+  margin-bottom: 0.65rem;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid #696282;
+  border-radius: var(--radius-lg);
+  background: #292640;
+  color: #f4efff;
 }

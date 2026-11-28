@@ -1,6 +1,5 @@
 import io
 import json
-import os
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -15,12 +14,13 @@ from dotenv import load_dotenv
 from pypdf import PdfReader, PdfWriter
 from pypdf.errors import PdfReadError
 
+if __package__:
+    from .bedrock_settings import BEDROCK_MODEL_ID, BEDROCK_REGION
+else:
+    from bedrock_settings import BEDROCK_MODEL_ID, BEDROCK_REGION
+
 # Allow shell credentials to take precedence over local development settings.
 load_dotenv(Path(__file__).with_name(".env"))
-
-AWS_REGION = os.getenv("AWS_REGION", "eu-central-1")
-STAGE1_MODEL_ID = "eu.amazon.nova-lite-v1:0"
-STAGE2_MODEL_ID = "eu.amazon.nova-pro-v1:0"
 
 OUTLINE_PAGES_PER_REQUEST = 120
 UNIT_PAGES_PER_REQUEST = 75
@@ -32,7 +32,7 @@ bedrock_config = Config(
     read_timeout=300,
     retries={"max_attempts": 2, "mode": "standard"},
 )
-bedrock = boto3.client("bedrock-runtime", region_name=AWS_REGION, config=bedrock_config)
+bedrock = boto3.client("bedrock-runtime", region_name=BEDROCK_REGION, config=bedrock_config)
 
 # --- STAGE 1 SCHEMA: Coarse Chapter-Level Study Units ---
 OUTLINE_TOOL = {
@@ -199,6 +199,7 @@ def invoke_bedrock_tool(
     tool_name: str,
     pdf_bytes: bytes | None = None,
     max_retries: int = 5,
+    client=None,
 ) -> dict:
     """Calls Bedrock Converse with Tool Use and retries on network/throttling errors."""
     content_blocks: list[dict] = []
@@ -213,10 +214,11 @@ def invoke_bedrock_tool(
             }
         )
     content_blocks.append({"text": prompt})
+    client = bedrock if client is None else client
 
     for attempt in range(max_retries):
         try:
-            response = bedrock.converse(
+            response = client.converse(
                 modelId=model_id,
                 messages=[{"role": "user", "content": content_blocks}],
                 toolConfig={
@@ -301,7 +303,7 @@ def outline_section(reader, first_page, last_page, target_units, min_pages):
         f"{full_text}"
     )
     return invoke_bedrock_tool(
-        model_id=STAGE1_MODEL_ID,
+        model_id=BEDROCK_MODEL_ID,
         prompt=prompt,
         tool_spec=OUTLINE_TOOL,
         tool_name="export_topic_outline",
@@ -393,8 +395,7 @@ def generate_large_unit_worker(
 ) -> dict:
     """
     Stage 2 Worker: Runs 1 summary request + 3 parallel question-batch requests
-    for a single chapter PDF slice (~45–48 unique subtopic-tagged questions total),
-    staying well under Nova Pro's 10,000-token output cap per request.
+    for a single chapter PDF slice (~45–48 unique subtopic-tagged questions total).
     """
     first, last = int(topic["start_page"]), int(topic["end_page"])
     text_context = ""
@@ -429,7 +430,7 @@ def generate_large_unit_worker(
             "Call export_unit_summary with the result."
         )
         res = invoke_bedrock_tool(
-            model_id=STAGE2_MODEL_ID,
+            model_id=BEDROCK_MODEL_ID,
             prompt=prompt + text_context,
             tool_spec=SUMMARY_TOOL,
             tool_name="export_unit_summary",
@@ -455,7 +456,7 @@ def generate_large_unit_worker(
             "Call export_question_batch with the result."
         )
         res = invoke_bedrock_tool(
-            model_id=STAGE2_MODEL_ID,
+            model_id=BEDROCK_MODEL_ID,
             prompt=prompt + text_context,
             tool_spec=QUESTION_BATCH_TOOL,
             tool_name="export_question_batch",
@@ -526,7 +527,7 @@ def build_curriculum_two_stage(
 
         print(
             f"\nStage 2: Generating summaries + ~{batches_per_unit * questions_per_batch} questions/unit "
-            f"(unit_workers={unit_workers}) with Nova Pro..."
+            f"(unit_workers={unit_workers}) with Nova Lite..."
         )
         units_by_id = dict(completed_units or {})
         reader_lock = Lock()

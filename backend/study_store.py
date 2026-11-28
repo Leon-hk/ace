@@ -11,8 +11,8 @@ class ConfigurationError(Exception):
 
 
 @lru_cache
-def aws_client(service, region):
-    return boto3.session.Session().client(service, region_name=region)
+def aws_client(service, region, *, config=None):
+    return boto3.session.Session().client(service, region_name=region, config=config)
 
 
 def s3_storage():
@@ -35,6 +35,10 @@ def decode(values):
 
 def key(user_id, record_key):
     return {"userId": user_id, "recordKey": record_key}
+
+
+def space_prefix(*parts):
+    return "SPACE#" + "#".join(parts) + "#"
 
 
 def read_item(client, table, user_id, record_key):

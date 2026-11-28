@@ -1,5 +1,4 @@
 import json
-import os
 import re
 from hashlib import sha256
 from time import time
@@ -8,9 +7,9 @@ from typing import Annotated
 from botocore.exceptions import ClientError
 from pydantic import BaseModel, Field, StringConstraints
 
+from .bedrock_settings import BEDROCK_MODEL_ID, BEDROCK_REGION
 from .study_store import aws_client, key
 
-MODEL_ID = "eu.amazon.nova-pro-v1:0"
 TOOL_NAME = "report_answer_feedback"
 
 
@@ -69,9 +68,9 @@ def assess_answer(question, answer):
     schema = AnswerAssessment.model_json_schema()
     # Bedrock tool input uses plain JSON schema; the validation model is deliberately flat here.
     schema["properties"]["issues"]["items"] = schema.pop("$defs")["AnswerIssue"]
-    client = aws_client("bedrock-runtime", os.getenv("AWS_REGION") or "eu-central-1")
+    client = aws_client("bedrock-runtime", BEDROCK_REGION)
     response = client.converse(
-        modelId=MODEL_ID,
+        modelId=BEDROCK_MODEL_ID,
         system=[{"text": SYSTEM_PROMPT}],
         messages=[{"role": "user", "content": [{"text": json.dumps(context, ensure_ascii=False)}]}],
         toolConfig={

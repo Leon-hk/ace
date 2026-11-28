@@ -1,5 +1,4 @@
 import json
-import os
 import re
 import unicodedata
 from contextlib import closing
@@ -12,6 +11,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
+from .bedrock_settings import BEDROCK_MODEL_ID, BEDROCK_REGION
 from .study_store import aws_client
 
 MAX_EXCERPTS = 6
@@ -179,9 +179,9 @@ def generate_explanation(question, summary, excerpts, protected_question, prior_
     }
     if prior_answer:
         context["draft_to_check_against_the_new_excerpts"] = prior_answer
-    client = aws_client("bedrock-runtime", os.getenv("AWS_REGION") or "eu-central-1")
+    client = aws_client("bedrock-runtime", BEDROCK_REGION)
     response = client.converse(
-        modelId="eu.amazon.nova-pro-v1:0",
+        modelId=BEDROCK_MODEL_ID,
         system=[{"text": SYSTEM_PROMPT}],
         messages=[{"role": "user", "content": [{"text": json.dumps(context, ensure_ascii=False)}]}],
         toolConfig={

@@ -10,7 +10,7 @@ from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from . import study_api, study_auth
+from . import space_api, study_api, study_auth
 from .study_store import ConfigurationError, StudyStore
 from .upload_worker import worker_loop
 
@@ -35,6 +35,7 @@ async def lifespan(app):
 app = FastAPI(lifespan=lifespan)
 app.include_router(study_auth.router)
 app.include_router(study_api.router)
+app.include_router(space_api.router)
 
 
 @app.middleware("http")

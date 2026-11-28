@@ -25,7 +25,7 @@ import { availableQuestions, scheduleReview, solvedInCurrentPass } from './lib/c
 import { studyNow, useStudyClock } from './lib/studyClock';
 import { CHAPTER_DAILY_GOAL, getChapterDailyProgress, getDailyStreak, localCalendarDay, type DailyStreak } from './lib/streak';
 import { SignIn } from './components/SignIn';
-import { createModule, demoModuleId, getRecommendedChapter, getSpaceChapterId, markCourseRecent, moduleHref, readModuleId, readModuleRoute, readRecentCourses, saveRecentCourses, type StudyModule, type StudyTopic } from './lib/modules';
+import { createModule, demoModuleId, getRecommendedChapter, markCourseRecent, moduleHref, readModuleId, readModuleRoute, readRecentCourses, saveRecentCourses, type StudyModule, type StudyTopic } from './lib/modules';
 import {
   api, ApiError, coursePath, errorMessage, isPending, post, unitPath,
   type Account, type AnswerFeedback, type Attempt, type Course, type CourseDetail, type Unit, type Upload,
@@ -96,7 +96,7 @@ function Library({ account, onSignedOut }: { account: Account; onSignedOut: () =
   const [streakNow, setStreakNow] = useStudyClock(30_000);
   const streak = useMemo(() => getDailyStreak(Object.values(details), streakNow), [details, streakNow]);
 
-  const [{ moduleId, space }, setModuleRoute] = useState(readModuleRoute);
+  const [{ moduleId, space, spaceChapter }, setModuleRoute] = useState(readModuleRoute);
   const [quizActive, setQuizActive] = useState(false);
   const [recentCourses, setRecentCourses] = useState(() => markCourseRecent(readRecentCourses(account.username), readModuleId()));
 
@@ -319,13 +319,22 @@ function Library({ account, onSignedOut }: { account: Account; onSignedOut: () =
   if (space && moduleId) {
     const exitHref = moduleHref(moduleId);
     const loading = <p role="status" className="mx-auto max-w-5xl px-5 py-7">Opening space …</p>;
-    if (activeModule && activeDetail && getSpaceChapterId(activeModule.id, activeModule.topics)) {
-      return <Suspense fallback={loading}><SpaceQuest key={moduleId} exitHref={exitHref} /></Suspense>;
+    const topic = spaceChapter
+      ? activeModule?.topics.find(({ uploadId, unitId }) => `${encodeURIComponent(uploadId)}/${encodeURIComponent(unitId)}` === spaceChapter)
+      : activeModule?.topics.find(({ uploadId }) => uploadId === 'demo') ?? activeModule?.topics[0];
+    if (activeDetail && topic) {
+      const path = `${unitPath(moduleId, topic.uploadId, topic.unitId)}/space`;
+      return (
+        <Suspense fallback={loading}>
+          <SpaceQuest key={path} path={path} chapterTitle={topic.chapterTitle} exitHref={exitHref}
+            onReview={(attempt) => scoreSaved(moduleId, attempt)} />
+        </Suspense>
+      );
     }
     if (!courseError && !activeDetail) return loading;
     return (
       <main className="mx-auto max-w-5xl px-5 py-7">
-        <p role="alert">{courseError || 'This quest is available from “Prozesse und Prozessorverwaltung”.'}</p>
+        <p role="alert">{courseError || 'This chapter is unavailable. Choose a planet on the learning path.'}</p>
         <a className="mt-3 inline-block underline" href={exitHref}>Back to learning path</a>
       </main>
     );

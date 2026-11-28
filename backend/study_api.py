@@ -17,7 +17,7 @@ from .curriculum_units import question_subtopic, quiz_questions, unit_metadata
 from .free_text_grading import GradingUnavailable, cached_assessment, grade_prefix
 from .summary_help import ExplanationUnavailable, explain, load_pdf_text
 from .study_auth import user_session
-from .study_store import StudyStore, encode, key, s3_storage
+from .study_store import StudyStore, encode, key, s3_storage, space_prefix
 from .upload_worker import (
     QUEUE_USER, enqueue, job_key, unit_metadata_prefix, unit_prefix, upload_key, upload_update,
 )
@@ -199,7 +199,7 @@ def delete_course(course_id: str, store: Store, session: Session):
 
     for upload in store.query(user_id, f"UPLOAD#{course_id}#"):
         remove_upload(store, user_id, course_id, upload["uploadId"])
-    for prefix in (f"ATTEMPT#{course_id}#", f"FREE_TEXT_GRADE#{course_id}#"):
+    for prefix in (f"ATTEMPT#{course_id}#", f"FREE_TEXT_GRADE#{course_id}#", space_prefix(course_id)):
         for record in store.query(user_id, prefix):
             store.delete(user_id, record["recordKey"])
     store.delete(user_id, record_key)
@@ -368,7 +368,8 @@ def remove_upload(store, user_id, course_id, upload_id):
     for field in ("objectKey", "outlineKey"):
         if upload.get(field):
             s3.delete_object(Bucket=bucket, Key=upload[field])
-    for prefix in (unit_prefix(course_id, upload_id), unit_metadata_prefix(course_id, upload_id), grade_prefix(course_id, upload_id)):
+    for prefix in (unit_prefix(course_id, upload_id), unit_metadata_prefix(course_id, upload_id),
+                   grade_prefix(course_id, upload_id), space_prefix(course_id, upload_id)):
         for unit in store.query(user_id, prefix):
             store.delete(user_id, unit["recordKey"])
     store.delete(user_id, record_key)
@@ -476,9 +477,6 @@ def check_question(
     user_id = session["accountId"]
     unit = read_unit(store, user_id, course_id, upload_id, unit_id)
     review = body.review
-    if review:
-        attempt_id = str(review.reviewId)
-        record_key = f"ATTEMPT#{course_id}#{attempt_id}"
     for question, index in quiz_questions(unit):
         if question["id"] == body.questionId:
             if body.skipped and index is not None:
@@ -489,30 +487,34 @@ def check_question(
             grade = grade_answer(store, user_id, course_id, upload_id, unit_id, question, index, answer)
             result = {**grade, "correctIndex": index}
             if review:
-                attempt = persist_attempt(store, user_id, course_id, {
-                    **key(user_id, record_key),
-                    "attemptId": attempt_id,
-                    "uploadId": upload_id,
-                    "unitId": unit_id,
-                    "earned": int(grade["correct"]),
-                    "possible": 1,
-                    "completedAt": now(),
-                    "answers": {body.questionId: answer},
-                    "selfMarked": [],
-                    "reviews": [{
-                        "questionId": body.questionId,
-                        "subtopic": question_subtopic(unit, question),
-                        "correct": grade["correct"],
-                        "confidence": review.confidence,
-                    }],
-                    "sessionId": str(review.sessionId),
-                    "sessionComplete": review.sessionComplete or (
-                        review.completeIfCorrect if grade["correct"] else review.completeIfIncorrect
-                    ),
-                })
+                record = single_review_attempt(
+                    user_id, course_id, upload_id, unit_id, question_id=body.questionId,
+                    subtopic=question_subtopic(unit, question), answer=answer,
+                    correct=grade["correct"], review=review,
+                )
+                attempt = persist_attempt(store, user_id, course_id, record)
                 result["reviewAttempt"] = attempt_summary(attempt)
             return result
     raise HTTPException(404, "Diese Frage wurde nicht gefunden.")
+
+
+def single_review_attempt(user_id, course_id, upload_id, unit_id, *, question_id, subtopic, answer, correct, review):
+    attempt_id = str(review.reviewId)
+    return {
+        **key(user_id, f"ATTEMPT#{course_id}#{attempt_id}"),
+        "attemptId": attempt_id,
+        "uploadId": upload_id,
+        "unitId": unit_id,
+        "earned": int(correct),
+        "possible": 1,
+        "completedAt": now(),
+        "answers": {question_id: answer},
+        "selfMarked": [],
+        "reviews": [{"questionId": question_id, "subtopic": subtopic,
+                     "correct": correct, "confidence": review.confidence}],
+        "sessionId": str(review.sessionId),
+        "sessionComplete": review.sessionComplete or (review.completeIfCorrect if correct else review.completeIfIncorrect),
+    }
 
 
 @router.post("/{course_id}/units/{upload_id}/{unit_id}/attempts", status_code=201)
