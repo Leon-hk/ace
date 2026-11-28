@@ -88,12 +88,12 @@ export function AppHeader({ inModule, quizActive = false, streak, onUpload, onRe
             <img src={`${import.meta.env.BASE_URL}favicon.svg`} width="40" height="40" alt="" />
             ACE
           </a>
-          {inModule && <a href="#/" className="rounded-lg px-2 py-1 text-sm font-bold text-ace-strong hover:bg-ace-soft">Modules</a>}
+          {inModule && <a href="#/" className="rounded-lg px-2 py-1 text-sm font-bold text-ace-strong hover:bg-ace-soft">Courses</a>}
         </div>
         {username && <div className="flex flex-wrap items-center gap-2">
           {streak && <StreakButton streak={streak} />}
           {!quizActive && inModule && onRename && (
-            <button type="button" onClick={onRename} aria-label="Edit module" title="Edit module" className="cursor-pointer rounded-xl p-2 text-ace-strong hover:bg-ace-soft">
+            <button type="button" onClick={onRename} aria-label="Edit course" title="Edit course" className="cursor-pointer rounded-xl p-2 text-ace-strong hover:bg-ace-soft">
               <Pencil aria-hidden="true" size={17} />
             </button>
           )}

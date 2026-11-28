@@ -1,6 +1,7 @@
-import { useRef } from 'react';
+import { useId, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowRight, Check, X } from 'lucide-react';
+import { RenderedStudyText } from './RenderedStudyText';
+import { ArrowRight, Check, ChevronDown, X } from 'lucide-react';
 import { type HlrUpdateResult } from '../lib/hlr';
 import type { AnswerIssue } from '../lib/studyApi';
 
@@ -66,6 +67,8 @@ export function FeedbackSheet({
   onNext,
 }: FeedbackSheetProps) {
   const theme = THEMES[result.diagnosis];
+  const [explanationOpen, setExplanationOpen] = useState(false);
+  const explanationId = useId();
   const drag = useRef<{ pointerId: number; startY: number; startSize: number } | null>(null);
 
   function resize(value: number) {
@@ -126,25 +129,49 @@ export function FeedbackSheet({
           </motion.div>
 
           <div className="min-w-0 flex-1 break-words">
-            <h3 className="text-lg font-extrabold leading-tight">{issues?.length ? 'Needs a correction' : theme.title}</h3>
-            <p className="mt-1 text-sm leading-relaxed opacity-90">{explanation}</p>
-            {issues && issues.length > 0 && (
-              <ul className="mt-3 space-y-2.5 text-sm">
-                {issues.map(({ quote, reason, correction }, index) => (
-                  <li key={index} className="space-y-1.5 rounded-xl bg-white/70 p-3">
-                    {quote && <blockquote className="border-l-2 border-rose-400 pl-2 font-semibold">“{quote}”</blockquote>}
-                    <p>{reason}</p>
-                    <p><strong>Correction</strong> · {correction}</p>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {modelAnswer && (
-              <details className="mt-3 text-sm">
-                <summary className="cursor-pointer font-bold">Example answer</summary>
-                <p className="mt-2 whitespace-pre-wrap">{modelAnswer}</p>
-              </details>
-            )}
+            <h3 className="text-lg font-extrabold leading-tight">
+              {!isCorrect && issues?.length ? 'Needs a correction' : theme.title}
+            </h3>
+            <button
+              type="button"
+              aria-expanded={explanationOpen}
+              aria-controls={explanationId}
+              onClick={() => setExplanationOpen((open) => !open)}
+              className="mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-white/70 px-3 py-1.5 text-sm font-bold hover:bg-white"
+            >
+              {explanationOpen ? 'Hide explanation' : 'Show explanation'}
+              <ChevronDown aria-hidden="true" size={15} className={explanationOpen ? 'rotate-180' : undefined} />
+            </button>
+            <div id={explanationId} hidden={!explanationOpen}>
+              {explanationOpen && (
+                <>
+                  <div className="mt-3 text-sm leading-relaxed opacity-90"><RenderedStudyText text={explanation} inline /></div>
+                  {issues && issues.length > 0 && (
+                    <div className="mt-3">
+                      {isCorrect && <h4 className="text-sm font-extrabold">Optional tips</h4>}
+                      <ul className="mt-1.5 space-y-2.5 text-sm">
+                        {issues.map(({ quote, reason, correction }, index) => (
+                          <li key={index} className="space-y-1.5 rounded-xl bg-white/70 p-3">
+                            {quote && <blockquote className="border-l-2 border-current/30 pl-2 font-semibold">“{quote}”</blockquote>}
+                            <RenderedStudyText text={reason} inline />
+                            <div>
+                              <strong>{isCorrect ? 'Suggestion' : 'Correction'}</strong>
+                              <RenderedStudyText text={correction} inline />
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {modelAnswer && (
+                    <details className="mt-3 text-sm">
+                      <summary className="cursor-pointer font-bold">Example answer</summary>
+                      <div className="mt-2"><RenderedStudyText text={modelAnswer} inline /></div>
+                    </details>
+                  )}
+                </>
+              )}
+            </div>
           </div>
         </div>
 

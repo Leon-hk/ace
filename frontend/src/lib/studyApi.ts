@@ -32,6 +32,12 @@ export type Unit = UnitRef & {
   summary: string;
   questions: { id: string; question: string; options: string[]; subtopic?: string }[];
 };
+export type StudyExplanation = {
+  answer: string;
+  citations: { page: number; quote: string; kind?: 'verified' | 'related' }[];
+  document: { name: string; path: string } | null;
+};
+
 export type AnswerIssue = {
   quote: string;
   reason: string;

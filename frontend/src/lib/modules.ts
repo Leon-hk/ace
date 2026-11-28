@@ -1,6 +1,6 @@
 import { getQuestionProgress, updateTopicHlr, type Topic } from './hlr';
 import { getChapterSchedule, scheduleReview, type CardSchedule } from './cardScheduling';
-import { MAX_HALF_LIFE_HOURS, subtopicRecall, updateSubtopic, type SubtopicProgress } from './subtopicScheduling';
+import { MAX_HALF_LIFE_HOURS, updateSubtopic, type SubtopicProgress } from './subtopicScheduling';
 import { attemptChapterId, CHAPTER_DAILY_GOAL } from './streak';
 import type { Attempt, Course, CourseDetail, SubtopicRef, Upload } from './studyApi';
 
@@ -156,16 +156,6 @@ export function createModule(course: Course, index: number, detail?: CourseDetai
   };
 }
 
-export function getModuleRecall(module: StudyModule, now: number) {
-  return module.topics.reduce((score, topic) => {
-    const recall = topic.subtopics.reduce(
-      (sum, subtopic) => sum + subtopicRecall(topic.subtopicProgress.get(subtopic.title), now),
-      0,
-    ) / topic.subtopics.length;
-    return score + recall * topic.examWeight;
-  }, 0);
-}
-
 export function getRecommendedChapter(
   module: StudyModule,
   dailyProgress: ReadonlyMap<string, number>,
@@ -199,11 +189,11 @@ export function getModuleProgress(module: StudyModule) {
 }
 
 export function moduleHref(id: string) {
-  return `#/modules/${id}`;
+  return `#/courses/${id}`;
 }
 
 export function readModuleId() {
-  const id = /^#\/modules\/([a-z0-9-]+)\/?$/.exec(window.location.hash)?.[1] ?? null;
+  const id = /^#\/(?:courses|modules)\/([a-z0-9-]+)\/?$/.exec(window.location.hash)?.[1] ?? null;
   return id === 'operating-systems' ? demoModuleId : id;
 }
 

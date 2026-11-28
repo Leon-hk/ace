@@ -8,10 +8,11 @@ import {
   updateTopicHlr,
 } from './lib/hlr';
 import { AceBuddy, type BuddyMood } from './components/AceBuddy';
-import { AnimatedNumber } from './components/AnimatedNumber';
+import { CourseProgress } from './components/CourseProgress';
 import { StreakCelebration } from './components/StreakCelebration';
 import { LearningPath } from './components/LearningPath';
 import { StudySummaryPanel } from './components/StudySummaryPanel';
+import { RenderedStudyText } from './components/RenderedStudyText';
 import { FeedbackSheet, feedbackHeight } from './components/FeedbackSheet';
 import { LessonComplete } from './components/LessonComplete';
 import { UploadModal } from './components/UploadModal';
@@ -25,7 +26,7 @@ import { availableQuestions, scheduleReview, solvedInCurrentPass } from './lib/c
 import { studyNow, useStudyClock } from './lib/studyClock';
 import { CHAPTER_DAILY_GOAL, getChapterDailyProgress, getDailyStreak, localCalendarDay, type DailyStreak } from './lib/streak';
 import { SignIn } from './components/SignIn';
-import { createModule, demoModuleId, getModuleRecall, getRecommendedChapter, markCourseRecent, moduleHref, readModuleId, readRecentCourses, saveRecentCourses, type StudyModule, type StudyTopic } from './lib/modules';
+import { createModule, demoModuleId, getRecommendedChapter, markCourseRecent, moduleHref, readModuleId, readRecentCourses, saveRecentCourses, type StudyModule, type StudyTopic } from './lib/modules';
 import {
   api, ApiError, coursePath, errorMessage, isPending, post, unitPath,
   type Account, type AnswerFeedback, type Attempt, type Course, type CourseDetail, type Unit, type Upload,
@@ -325,7 +326,7 @@ function Library({ account, onSignedOut }: { account: Account; onSignedOut: () =
           onRename={activeModule ? () => openRename(activeModule) : undefined}
           onSignOut={() => void signOut()}
         />
-        {deletingCourseId && <p role="status" className="mx-auto max-w-5xl px-5 pt-4 text-sm font-semibold text-module-muted">Deleting module …</p>}
+        {deletingCourseId && <p role="status" className="mx-auto max-w-5xl px-5 pt-4 text-sm font-semibold text-module-muted">Deleting course …</p>}
         {actionError && <p role="alert" className="mx-auto max-w-5xl px-5 pt-4 text-sm font-semibold text-rose-700">{actionError}</p>}
         {moduleId ? (
           <>
@@ -464,7 +465,6 @@ function StudyPage({ studyModule, onQuizActive, streak, retrying, deleting, onDe
 
   useEffect(() => () => requestRef.current?.abort(), []);
 
-  const examReadiness = useMemo(() => getModuleRecall(studyModule, now), [studyModule, now]);
 
   const chapterDailyProgress = useMemo(() => getChapterDailyProgress(studyModule.attempts, now), [studyModule.attempts, now]);
   const recommendedTopic = getRecommendedChapter(studyModule, chapterDailyProgress, now);
@@ -720,7 +720,14 @@ function StudyPage({ studyModule, onQuizActive, streak, retrying, deleting, onDe
               />
             )}
 
-            {lesson?.summary && <StudySummaryPanel key={lesson.path} text={lesson.summary} />}
+            {lesson?.summary && (
+              <StudySummaryPanel
+                key={lesson.path}
+                text={lesson.summary}
+                unitPath={lesson.path}
+                quizQuestionId={lastResult ? undefined : currentQuestion.id}
+              />
+            )}
 
             {/* Frage-Karte gleitet bei jeder neuen Frage rein */}
             <AnimatePresence mode="wait">
@@ -733,7 +740,7 @@ function StudyPage({ studyModule, onQuizActive, streak, retrying, deleting, onDe
                 className="rounded-3xl border border-stone-200 bg-white p-6 shadow-sm sm:p-7"
               >
                 <h2 ref={questionHeading} tabIndex={-1} className="scroll-mt-24 text-xl font-bold leading-snug text-slate-900">
-                  {currentQuestion.prompt}
+                  <RenderedStudyText text={currentQuestion.prompt} inline />
                 </h2>
 
                 <motion.div
@@ -784,7 +791,7 @@ function StudyPage({ studyModule, onQuizActive, streak, retrying, deleting, onDe
                           <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-black/5 font-mono text-xs font-bold">
                             {String.fromCharCode(65 + idx)}
                           </span>
-                          <span>{opt}</span>
+                          <RenderedStudyText text={opt} inline />
                         </motion.button>
                       </motion.div>
                     );
@@ -873,12 +880,7 @@ function StudyPage({ studyModule, onQuizActive, streak, retrying, deleting, onDe
 
             {(topics.length > 0 || !processing) && <div className="mt-5 rounded-[2rem] border border-module-line bg-module-panel">
               <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-5 border-b border-module-line px-5 py-4 sm:px-8">
-                <div>
-                  <div className="text-xs font-bold text-module">Estimated exam readiness</div>
-                  <div className="text-2xl font-black text-module-ink">
-                    <AnimatedNumber value={Math.round(examReadiness * 100)} suffix="%" />
-                  </div>
-                </div>
+                <div className="w-full max-w-sm"><CourseProgress course={studyModule} /></div>
               </div>
               <div className="path-backdrop px-4 pt-10 sm:px-8">
                 {loadingLesson && <p role="status" className="mb-4 text-sm">Loading chapter …</p>}

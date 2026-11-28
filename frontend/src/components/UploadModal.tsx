@@ -119,7 +119,7 @@ export function UploadModal({ open, onClose, course, onQueued }: UploadModalProp
               <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void handleGenerate(); }}>
                 {!course && (
                   <label className="block text-sm font-bold text-slate-900">
-                    Module name
+                    Course name
                     <input
                       type="text"
                       value={title}

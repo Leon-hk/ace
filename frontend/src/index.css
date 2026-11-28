@@ -240,7 +240,8 @@ body {
   text-decoration: underline;
 }
 
-.study-summary :is(pre, .katex-display) {
+.study-summary :is(pre, .katex-display),
+.quiz-math .katex-display {
   overflow-x: auto;
 }
 

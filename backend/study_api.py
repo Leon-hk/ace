@@ -1,17 +1,21 @@
+from contextlib import closing
 from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Annotated, Literal
+from urllib.parse import quote
 from uuid import UUID, uuid4
 
 from botocore.exceptions import ClientError
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, StringConstraints
 
 from .curriculum_units import question_subtopic, quiz_questions, unit_metadata
 from .free_text_grading import GradingUnavailable, cached_assessment, grade_prefix
+from .summary_help import ExplanationUnavailable, explain, load_pdf_text
 from .study_auth import user_session
 from .study_store import StudyStore, encode, key, s3_storage
 from .upload_worker import (
@@ -50,6 +54,11 @@ class QuestionCheck(BaseModel):
     questionId: QuestionId
     answer: Answer
     review: ReviewSubmission | None = None
+
+
+class SummaryQuestion(BaseModel):
+    question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=800)]
+    quizQuestionId: QuestionId | None = None
 
 
 def now():
@@ -383,6 +392,69 @@ def retry_upload(course_id: str, upload_id: UUID, request: Request, store: Store
         request.app.state.wake_uploads.set()
         upload = store.get(user_id, record_key)
     return upload_summary(upload)
+
+
+def source_upload(store, user_id, course_id, upload_id):
+    upload = store.get(user_id, upload_key(course_id, upload_id))
+    return upload if upload and upload["status"] == "ready" and upload.get("objectKey") else None
+
+
+@router.get("/{course_id}/uploads/{upload_id}/source")
+def view_source(course_id: str, upload_id: UUID, request: Request, store: Store, session: Session):
+    user_id = session["accountId"]
+    course_record(store, user_id, course_id)
+    upload = source_upload(store, user_id, course_id, str(upload_id))
+    if not upload:
+        raise HTTPException(404, "This source PDF is unavailable.")
+    s3, bucket = s3_storage()
+    byte_range = request.headers.get("range")
+    try:
+        source = s3.get_object(Bucket=bucket, Key=upload["objectKey"], **({"Range": byte_range} if byte_range else {}))
+    except ClientError as error:
+        if error.response["Error"]["Code"] == "InvalidRange":
+            raise HTTPException(416, "This range is unavailable.") from error
+        raise
+
+    def stream():
+        with closing(source["Body"]) as body:
+            yield from body.iter_chunks(chunk_size=64 * 1024)
+
+    headers = {
+        "Content-Disposition": f"inline; filename*=UTF-8''{quote(upload['filename'], safe='')}",
+        "Content-Length": str(source["ContentLength"]),
+        "Accept-Ranges": "bytes",
+        "X-Content-Type-Options": "nosniff",
+    }
+    if source.get("ContentRange"):
+        headers["Content-Range"] = source["ContentRange"]
+    return StreamingResponse(stream(), status_code=206 if "Content-Range" in headers else 200,
+                             media_type="application/pdf", headers=headers)
+
+
+@router.post("/{course_id}/units/{upload_id}/{unit_id}/explain")
+def explain_summary(course_id: str, upload_id: str, unit_id: str, body: SummaryQuestion, store: Store, session: Session):
+    user_id = session["accountId"]
+    course_record(store, user_id, course_id)
+    unit = read_unit(store, user_id, course_id, upload_id, unit_id)
+    protected = next(
+        (question["question"] for question, _ in quiz_questions(unit) if question["id"] == body.quizQuestionId),
+        None,
+    )
+    upload = source_upload(store, user_id, course_id, upload_id)
+    pages = {}
+    document = None
+    if upload:
+        s3, bucket = s3_storage()
+        pages = load_pdf_text(s3, bucket, upload["objectKey"])
+        document = {
+            "name": upload["filename"],
+            "path": f"/api/courses/{quote(course_id, safe='')}/uploads/{quote(upload_id, safe='')}/source",
+        }
+    try:
+        result = explain(body.question, unit.get("compact_summary") or "", pages, protected, unit.get("slide_range"))
+    except ExplanationUnavailable as error:
+        raise HTTPException(503, "ACE could not explain this yet. Please try again.") from error
+    return {**result.model_dump(exclude={"search_terms"}), "document": document}
 
 
 @router.get("/{course_id}/units/{upload_id}/{unit_id}")

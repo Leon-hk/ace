@@ -132,7 +132,7 @@ export function sandboxFetch(path: string, options?: RequestInit): Response {
   if (!id) {
     if (method === 'POST') {
       const title = typeof jsonBody.title === 'string' ? jsonBody.title.trim() : '';
-      if (!title) return failure('Enter a module name.', 422);
+      if (!title) return failure('Enter a course name.', 422);
       const course = { courseId: crypto.randomUUID(), title };
       state.courses.push({ ...course, uploads: [], attempts: [] });
       saveState();
@@ -147,7 +147,7 @@ export function sandboxFetch(path: string, options?: RequestInit): Response {
   if (!resource) {
     if (method === 'PATCH') {
       const title = typeof jsonBody.title === 'string' ? jsonBody.title.trim() : '';
-      if (!title) return failure('Enter a module name.', 422);
+      if (!title) return failure('Enter a course name.', 422);
       course.title = title;
       saveState();
       return response({ courseId: id, title });
@@ -182,6 +182,14 @@ export function sandboxFetch(path: string, options?: RequestInit): Response {
 
   if (resource !== 'units' || !upload || visibleUpload(upload).status !== 'ready' || !unitId) {
     return failure('This chapter was not found.', 404);
+  }
+
+  if (action === 'explain') {
+    return response({
+      answer: 'Here is a sample explanation from the sandbox: the scheduler chooses which runnable task gets CPU time next. If two tasks are ready, one can keep running while the other waits for its turn.',
+      citations: [],
+      document: null,
+    });
   }
 
   if (action !== 'check') {

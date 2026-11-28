@@ -423,7 +423,9 @@ def generate_large_unit_worker(
             f"Create a compact, high-density Markdown revision summary for the major chapter "
             f"'{topic['topic_name']}' covering: {subtopics_str}.\n"
             "Organize by subtopic with concise bullet points, key definitions, and trade-offs. "
-            "Use KaTeX-compatible LaTeX ($...$ for inline math, $$...$$ for display equations). "
+            "Use KaTeX-compatible LaTeX. Use exactly one dollar sign on each side of inline math, "
+            "and place matching $$ markers on their own lines for display equations. "
+            "Preserve literal LaTeX backslashes in the tool's JSON string, especially for commands like times and text. "
             "Call export_unit_summary with the result."
         )
         res = invoke_bedrock_tool(
