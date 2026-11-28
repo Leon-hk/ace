@@ -864,7 +864,7 @@ function StudyPage({ studyModule, onQuizActive, streak, retrying, deleting, onDe
                 {loadingLesson && <p role="status" className="mb-4 text-sm">Loading chapter …</p>}
                 {lessonError && <p role="alert" className="mb-4 text-sm text-rose-200">{lessonError}</p>}
                 {topics.length > 0 ? (
-                  <LearningPath courseId={studyModule.id} topics={topics} recommendedChapterId={recommendedTopic?.chapterId}
+                  <LearningPath courseId={studyModule.id} courseTitle={courseTitle} topics={topics} recommendedChapterId={recommendedTopic?.chapterId}
                     dailyProgress={chapterDailyProgress}
                     onStart={(chapterId) => void startSession(chapterId)} />
                 ) : <p className="pb-10 text-sm text-slate-200">Upload a PDF to create chapters for this course.</p>}
