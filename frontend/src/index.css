@@ -625,8 +625,8 @@ body {
 @keyframes course-ship-float {
   0%, 100% { translate: 0 3px; }
   43% { translate: 0 -4px; }
-  53% { translate: 4px -10px; }
-  72% { translate: 1px 0; }
+  53% { translate: var(--ship-boost-x) var(--ship-boost-y); }
+  72% { translate: calc(var(--ship-boost-x) / 4) 0; }
 }
 
 .course-ship-pixels {
