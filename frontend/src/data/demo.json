@@ -1,0 +1,153 @@
+{
+  "courseTitle": "Operating Systems & System Software",
+  "topics": [
+    {
+      "id": "gbs_1",
+      "title": "Processes, Threads & Context Switching",
+      "examWeight": 0.18,
+      "slideShare": 0.2,
+      "halfLifeHours": 24,
+      "lastPracticed": 1764300000000,
+      "reps": 2,
+      "questions": [
+        {
+          "id": "q1_1",
+          "type": "mcq",
+          "prompt": "Which resources are private to each thread in the same process?",
+          "options": [
+            "Its stack and CPU registers",
+            "Heap memory",
+            "Open file descriptors",
+            "The code segment (text segment)"
+          ],
+          "correctIndex": 0,
+          "explanation": "Each thread needs its own stack for local variables and return addresses, plus its own register state. Threads in a process share the heap, code and open files."
+        },
+        {
+          "id": "q1_2",
+          "type": "mcq",
+          "prompt": "Why is switching between threads in the same process often faster than switching between processes?",
+          "options": [
+            "Threads never use CPU registers",
+            "Threads only run in kernel mode",
+            "The stack pointer never needs saving",
+            "The address space stays the same"
+          ],
+          "correctIndex": 3,
+          "explanation": "Threads in the same process share an address space, so the memory management unit can keep using the same page table."
+        }
+      ]
+    },
+    {
+      "id": "gbs_2",
+      "title": "CPU Scheduling",
+      "examWeight": 0.22,
+      "slideShare": 0.15,
+      "halfLifeHours": 12,
+      "lastPracticed": 1764250000000,
+      "reps": 1,
+      "questions": [
+        {
+          "id": "q2_1",
+          "type": "mcq",
+          "prompt": "Which scheduling algorithm minimizes average waiting time when all jobs arrive together and their lengths are known?",
+          "options": [
+            "Round Robin (RR)",
+            "First-Come, First-Served (FCFS)",
+            "Multilevel Queue without feedback",
+            "Shortest Job First (SJF)"
+          ],
+          "correctIndex": 3,
+          "explanation": "Running the shortest jobs first keeps them from waiting behind longer jobs, which minimizes average waiting time under these assumptions."
+        },
+        {
+          "id": "q2_2",
+          "type": "mcq",
+          "prompt": "Which problem can occur in priority scheduling if priorities never change?",
+          "options": [
+            "Starvation of low-priority processes",
+            "Memory thrashing",
+            "Internal fragmentation",
+            "Deadlock caused by FIFO queues"
+          ],
+          "correctIndex": 0,
+          "explanation": "Low-priority processes can wait indefinitely if higher-priority work keeps arriving. Aging raises the priority of processes as they wait."
+        }
+      ]
+    },
+    {
+      "id": "gbs_3",
+      "title": "Synchronization, Semaphores & Deadlocks",
+      "examWeight": 0.32,
+      "slideShare": 0.18,
+      "halfLifeHours": 8,
+      "lastPracticed": 1764200000000,
+      "reps": 1,
+      "questions": [
+        {
+          "id": "q3_1",
+          "type": "mcq",
+          "prompt": "Which of these is outside the four Coffman conditions for deadlock?",
+          "options": [
+            "Busy waiting",
+            "Mutual exclusion",
+            "Hold and wait",
+            "Circular wait"
+          ],
+          "correctIndex": 0,
+          "explanation": "The four Coffman conditions are mutual exclusion, hold and wait, no preemption, and circular wait. Busy waiting is a way to implement locking."
+        },
+        {
+          "id": "q3_2",
+          "type": "mcq",
+          "prompt": "What happens when a thread calls wait(S) on a blocking binary semaphore with S = 0?",
+          "options": [
+            "S becomes 1 and the thread continues",
+            "A deadlock occurs immediately",
+            "The operating system terminates the process",
+            "The thread blocks until the semaphore becomes available"
+          ],
+          "correctIndex": 3,
+          "explanation": "A value of zero means the semaphore is unavailable, so the calling thread waits until it can acquire it."
+        }
+      ]
+    },
+    {
+      "id": "gbs_4",
+      "title": "Virtual Memory & Paging",
+      "examWeight": 0.28,
+      "slideShare": 0.22,
+      "halfLifeHours": 6,
+      "lastPracticed": 1764150000000,
+      "reps": 0,
+      "questions": [
+        {
+          "id": "q4_1",
+          "type": "mcq",
+          "prompt": "What does the Translation Lookaside Buffer (TLB) do?",
+          "options": [
+            "Stores swapped-out pages on the SSD",
+            "Prevents race conditions in the kernel",
+            "Manages file system inodes",
+            "Caches virtual-to-physical page translations in hardware"
+          ],
+          "correctIndex": 3,
+          "explanation": "The TLB caches recent page translations so the CPU can avoid a page table lookup on a hit."
+        },
+        {
+          "id": "q4_2",
+          "type": "mcq",
+          "prompt": "What is thrashing?",
+          "options": [
+            "The system spends most of its time paging instead of executing programs",
+            "A process overwrites another process’s heap",
+            "The scheduler switches contexts too rarely",
+            "The disk is heavily fragmented"
+          ],
+          "correctIndex": 0,
+          "explanation": "When active working sets exceed physical memory, frequent page faults can force the system to spend most of its time moving pages."
+        }
+      ]
+    }
+  ]
+}
