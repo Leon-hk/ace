@@ -4,7 +4,6 @@ export interface Question {
   id: string;
   prompt: string;
   options: string[];
-  modelAnswer?: string;
 }
 
 export interface Topic {
@@ -20,6 +19,12 @@ export interface Topic {
   questionCount?: number;
 }
 
+export function getQuestionProgress(topic: Topic) {
+  const total = topic.questionCount ?? topic.questions.length;
+  const learned = Math.min(total, topic.learnedQuestionIds?.length ?? 0);
+  return { total, learned };
+}
+
 export interface HlrUpdateResult {
   updatedTopic: Topic;
   oldHalfLife: number;
@@ -32,10 +37,6 @@ export function getRecallProbability(topic: Topic, simulatedNow: number): number
   if (topic.lastPracticed === 0) return 0;
   const deltaHours = Math.max(0, (simulatedNow - topic.lastPracticed) / (1000 * 3600));
   return Math.pow(2, -deltaHours / topic.halfLifeHours);
-}
-
-export function isReviewDue(topic: Topic, now: number): boolean {
-  return topic.lastPracticed > 0 && getRecallProbability(topic, now) <= 0.5;
 }
 
 // Gewichtete Klausur-Bereitschaft über alle Themen (Exam Weight * Recall)

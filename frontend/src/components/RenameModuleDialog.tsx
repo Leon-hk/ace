@@ -5,9 +5,10 @@ interface RenameModuleDialogProps {
   course: Course;
   onClose: () => void;
   onRenamed: (course: Course) => void;
+  onDelete?: () => void;
 }
 
-export function RenameModuleDialog({ course, onClose, onRenamed }: RenameModuleDialogProps) {
+export function RenameModuleDialog({ course, onClose, onRenamed, onDelete }: RenameModuleDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [title, setTitle] = useState(course.title);
   const [saving, setSaving] = useState(false);
@@ -42,7 +43,7 @@ export function RenameModuleDialog({ course, onClose, onRenamed }: RenameModuleD
       className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-md rounded-3xl border border-ace/20 bg-module-page p-6 shadow-xl backdrop:bg-slate-900/35"
     >
       <form onSubmit={(event) => { event.preventDefault(); void save(); }}>
-        <h2 id="rename-module-title" className="text-xl font-extrabold text-slate-900">Rename module</h2>
+        <h2 id="rename-module-title" className="text-xl font-extrabold text-slate-900">Edit module</h2>
         <label className="mt-4 block text-sm font-bold text-slate-900">
           Module name
           <input
@@ -57,7 +58,20 @@ export function RenameModuleDialog({ course, onClose, onRenamed }: RenameModuleD
           />
         </label>
         {error && <p role="alert" className="mt-3 text-sm text-rose-700">{error}</p>}
-        <div className="mt-5 flex justify-end gap-2">
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
+          {onDelete && (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => {
+                dialog.current?.close();
+                onDelete();
+              }}
+              className="mr-auto cursor-pointer rounded-xl px-3 py-2 text-sm font-bold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+            >
+              Delete module
+            </button>
+          )}
           <button type="button" disabled={saving} onClick={() => dialog.current?.close()} className="rounded-xl px-3 py-2 text-sm font-bold text-ace-strong hover:bg-ace-soft">Cancel</button>
           <button type="submit" disabled={saving || !title.trim() || title.trim() === course.title} className="rounded-xl bg-ace px-4 py-2 text-sm font-bold text-white hover:bg-ace-strong disabled:opacity-50">
             {saving ? 'Saving …' : 'Save name'}

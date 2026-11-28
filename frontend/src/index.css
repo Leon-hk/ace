@@ -68,15 +68,11 @@ body {
   margin: 0;
 }
 .path-backdrop {
-  --path-dot: color-mix(in srgb, var(--module-accent) 17%, transparent);
   --path-wash: color-mix(in srgb, var(--module-soft) 72%, transparent);
   border-radius: 0 0 2rem 2rem;
   background-image:
-    radial-gradient(circle, var(--path-dot) 1px, transparent 1.4px),
     radial-gradient(ellipse at 15% 30%, var(--path-wash), transparent 58%),
     radial-gradient(ellipse at 90% 75%, var(--path-wash), transparent 56%);
-  background-size: 24px 24px, 100% 100%, 100% 100%;
-  background-position: center top;
 }
 
 .learning-path {
@@ -217,4 +213,53 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .lesson-disc { transition: none; }
+}
+
+.study-summary {
+  line-height: 1.65;
+}
+
+.study-summary > * + *,
+.study-summary blockquote > * + * {
+  margin-top: 0.85rem;
+}
+
+.study-summary :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: 800;
+  line-height: 1.35;
+  color: var(--module-ink);
+}
+
+.study-summary :is(h1, h2) {
+  font-size: 1.125rem;
+}
+
+.study-summary :is(ul, ol) {
+  padding-inline-start: 1.4rem;
+}
+
+.study-summary ul { list-style-type: disc; }
+.study-summary ol { list-style-type: decimal; }
+.study-summary li + li { margin-top: 0.25rem; }
+.study-summary li > :is(ul, ol) { margin-block: 0.25rem; }
+
+.study-summary blockquote {
+  padding-inline-start: 0.8rem;
+  border-inline-start: 3px solid var(--module-line);
+  color: var(--module-muted);
+}
+
+.study-summary a {
+  color: var(--module-strong);
+  text-decoration: underline;
+}
+
+.study-summary :is(pre, .katex-display) {
+  overflow-x: auto;
+}
+
+.study-summary pre {
+  border-radius: 0.75rem;
+  background: var(--module-soft);
+  padding: 0.75rem;
 }

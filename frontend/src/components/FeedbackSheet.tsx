@@ -1,15 +1,28 @@
+import { useRef } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowRight, Check, X } from 'lucide-react';
 import { type HlrUpdateResult } from '../lib/hlr';
+import type { AnswerIssue } from '../lib/studyApi';
 
 interface FeedbackSheetProps {
   result: HlrUpdateResult;
   isCorrect: boolean;
   explanation: string;
+  issues?: AnswerIssue[];
+  modelAnswer?: string;
   isLast: boolean;
   pending: boolean;
   error: string;
+  size: number;
+  onResize: (size: number) => void;
   onNext: () => void;
+}
+
+const MIN_SIZE = 22;
+const MAX_SIZE = 72;
+
+export function feedbackHeight(size: number) {
+  return `clamp(min(9rem, 40dvh), ${size}dvh, min(72dvh, calc(100dvh - 8rem)))`;
 }
 
 const THEMES = {
@@ -43,12 +56,21 @@ export function FeedbackSheet({
   result,
   isCorrect,
   explanation,
+  issues,
+  modelAnswer,
   isLast,
   pending,
   error,
+  size,
+  onResize,
   onNext,
 }: FeedbackSheetProps) {
   const theme = THEMES[result.diagnosis];
+  const drag = useRef<{ pointerId: number; startY: number; startSize: number } | null>(null);
+
+  function resize(value: number) {
+    onResize(Math.max(MIN_SIZE, Math.min(MAX_SIZE, value)));
+  }
 
   return (
     <motion.div
@@ -56,10 +78,44 @@ export function FeedbackSheet({
       animate={{ y: 0 }}
       exit={{ y: '100%' }}
       transition={{ type: 'spring', stiffness: 380, damping: 32 }}
-      className={`fixed inset-x-0 bottom-0 z-40 ${theme.sheet} shadow-[0_-8px_30px_rgba(0,0,0,0.08)]`}
+      style={{ height: feedbackHeight(size) }}
+      className={`fixed inset-x-0 bottom-0 z-40 flex flex-col ${theme.sheet} shadow-[0_-8px_30px_rgba(0,0,0,0.08)]`}
     >
-      <div className="relative mx-auto max-w-2xl px-5 pt-5 pb-6">
-        <div className="flex items-start gap-3.5">
+      <div
+        role="separator"
+        aria-label="Resize answer feedback"
+        aria-controls="answer-feedback-content"
+        aria-orientation="horizontal"
+        aria-valuemin={MIN_SIZE}
+        aria-valuemax={MAX_SIZE}
+        aria-valuenow={Math.round(size)}
+        tabIndex={0}
+        className="grid h-6 shrink-0 touch-none cursor-row-resize select-none place-items-center border-t border-current/20 hover:bg-black/5 focus-visible:outline-2 focus-visible:-outline-offset-2"
+        onPointerDown={(event) => {
+          if (!event.isPrimary || event.button !== 0) return;
+          event.currentTarget.setPointerCapture(event.pointerId);
+          drag.current = { pointerId: event.pointerId, startY: event.clientY, startSize: size };
+        }}
+        onPointerMove={(event) => {
+          const start = drag.current;
+          if (!start || start.pointerId !== event.pointerId) return;
+          const viewportHeight = window.visualViewport?.height ?? window.innerHeight;
+          resize(start.startSize + (start.startY - event.clientY) / viewportHeight * 100);
+        }}
+        onLostPointerCapture={() => { drag.current = null; }}
+        onKeyDown={(event) => {
+          if (event.key === 'ArrowUp') resize(size + 5);
+          else if (event.key === 'ArrowDown') resize(size - 5);
+          else if (event.key === 'Home') resize(MIN_SIZE);
+          else if (event.key === 'End') resize(MAX_SIZE);
+          else return;
+          event.preventDefault();
+        }}
+      >
+        <span aria-hidden="true" className="h-1 w-12 rounded-full bg-current opacity-40" />
+      </div>
+      <div className="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col px-5 pt-1 pb-3">
+        <div id="answer-feedback-content" tabIndex={0} className="flex min-h-0 flex-1 items-start gap-3.5 overflow-y-auto overscroll-contain pb-1">
           <motion.div
             initial={{ scale: 0, rotate: -40 }}
             animate={{ scale: 1, rotate: 0 }}
@@ -69,14 +125,26 @@ export function FeedbackSheet({
             {isCorrect ? <Check className="h-6 w-6" strokeWidth={3.5} /> : <X className="h-6 w-6" strokeWidth={3.5} />}
           </motion.div>
 
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-lg font-extrabold leading-tight">{theme.title}</h3>
-              <span className="rounded-lg bg-white/70 px-2 py-0.5 font-mono text-xs font-bold">
-                Recall half-life {result.oldHalfLife}h → {result.newHalfLife}h
-              </span>
-            </div>
+          <div className="min-w-0 flex-1 break-words">
+            <h3 className="text-lg font-extrabold leading-tight">{issues?.length ? 'Needs a correction' : theme.title}</h3>
             <p className="mt-1 text-sm leading-relaxed opacity-90">{explanation}</p>
+            {issues && issues.length > 0 && (
+              <ul className="mt-3 space-y-2.5 text-sm">
+                {issues.map(({ quote, reason, correction }, index) => (
+                  <li key={index} className="space-y-1.5 rounded-xl bg-white/70 p-3">
+                    {quote && <blockquote className="border-l-2 border-rose-400 pl-2 font-semibold">“{quote}”</blockquote>}
+                    <p>{reason}</p>
+                    <p><strong>Correction</strong> · {correction}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {modelAnswer && (
+              <details className="mt-3 text-sm">
+                <summary className="cursor-pointer font-bold">Example answer</summary>
+                <p className="mt-2 whitespace-pre-wrap">{modelAnswer}</p>
+              </details>
+            )}
           </div>
         </div>
 
@@ -84,7 +152,7 @@ export function FeedbackSheet({
         <button
           onClick={onNext}
           disabled={pending}
-          className={`mt-5 flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 py-3.5 text-sm font-bold text-white transition active:translate-y-0.5 active:border-b-0 disabled:opacity-50 ${theme.button}`}
+          className={`mt-2 flex w-full shrink-0 items-center justify-center gap-2 rounded-2xl border-b-4 py-2.5 text-sm font-bold text-white transition active:translate-y-0.5 active:border-b-0 disabled:opacity-50 ${theme.button}`}
         >
           {pending ? 'Saving score …' : isLast ? 'Finish lesson' : 'Continue'}
           <ArrowRight className="h-4 w-4" />

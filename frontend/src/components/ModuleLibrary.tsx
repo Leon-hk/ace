@@ -1,5 +1,5 @@
 import { ArrowRight, Layers, Pencil, Plus } from 'lucide-react';
-import { demoModuleId, moduleHref, type StudyModule } from '../lib/modules';
+import { demoModuleId, getModuleProgress, moduleHref, type StudyModule } from '../lib/modules';
 import { isPending } from '../lib/studyApi';
 import { ProcessingIndicator } from './ProcessingIndicator';
 
@@ -10,6 +10,30 @@ interface ModuleLibraryProps {
   modules: StudyModule[];
   onCreateModule: () => void;
   onRenameModule: (module: StudyModule) => void;
+}
+
+function ModuleProgress({ module }: { module: StudyModule }) {
+  const { learned, total, percentage } = getModuleProgress(module);
+  const label = total ? `${learned}/${total} questions correct` : 'No questions yet';
+
+  return (
+    <span className="mt-4 block">
+      <span className="flex items-baseline justify-between gap-2 text-xs font-bold text-module-ink">
+        <span>Overall progress</span>
+        <span className="tabular-nums text-module-strong">{percentage}%</span>
+      </span>
+      <span
+        role="progressbar"
+        aria-label="Overall module progress"
+        aria-valuenow={percentage}
+        aria-valuetext={`${percentage}%, ${label}`}
+        className="mt-1.5 block h-2 overflow-hidden rounded-full bg-module/20"
+      >
+        <span className="block h-full rounded-full bg-module motion-safe:transition-[width]" style={{ width: `${percentage}%` }} />
+      </span>
+      <span className="mt-1.5 block text-xs tabular-nums text-module-muted">{label}</span>
+    </span>
+  );
 }
 
 export function ModuleLibrary({ modules, onCreateModule, onRenameModule }: ModuleLibraryProps) {
@@ -39,6 +63,7 @@ export function ModuleLibrary({ modules, onCreateModule, onRenameModule }: Modul
                 <span className="mt-2 block text-sm text-module-muted">
                   {module.topics.length} {module.topics.length === 1 ? 'chapter' : 'chapters'}
                 </span>
+                <ModuleProgress module={module} />
                 {module.uploads.some(isPending) && (
                   <span className="mt-3 block" role="status"><ProcessingIndicator /></span>
                 )}
@@ -48,8 +73,8 @@ export function ModuleLibrary({ modules, onCreateModule, onRenameModule }: Modul
             <button
               type="button"
               onClick={() => onRenameModule(module)}
-              aria-label={`Rename ${module.courseTitle}`}
-              title="Rename module"
+              aria-label={`Edit ${module.courseTitle}`}
+              title="Edit module"
               className="absolute right-3 bottom-3 grid size-9 cursor-pointer place-items-center rounded-lg text-module hover:bg-module-panel"
             >
               <Pencil aria-hidden="true" size={16} />

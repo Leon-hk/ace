@@ -13,7 +13,8 @@ function localCalendarDay(date: Date): number {
 
 export function getDailyStreak(attempts: readonly Attempt[], now: number): DailyStreak {
   const today = localCalendarDay(new Date(now));
-  const practiceDays = new Set(attempts.map((attempt) => localCalendarDay(new Date(attempt.completedAt))));
+  const practiceDays = new Set(attempts.filter((attempt) => attempt.sessionComplete !== false)
+    .map((attempt) => localCalendarDay(new Date(attempt.completedAt))));
   const practicedToday = practiceDays.has(today);
   let day = practicedToday ? today : today - 1;
   let days = 0;

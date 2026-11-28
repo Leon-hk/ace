@@ -21,18 +21,28 @@ export type Attempt = {
   possible: number;
   completedAt: string;
   reviews?: Review[];
+  sessionId?: string;
+  sessionComplete?: boolean;
 };
 
 export type CourseDetail = Course & { uploads: Upload[]; attempts: Attempt[] };
 export type Unit = UnitRef & {
   summary: string;
-  questions: { id: string; question: string; options: string[]; modelAnswer?: string }[];
+  questions: { id: string; question: string; options: string[] }[];
 };
+export type AnswerIssue = {
+  quote: string;
+  reason: string;
+  correction: string;
+};
+
 export type AnswerFeedback = {
   correct: boolean;
   correctIndex: number | null;
   answer: string;
   explanation: string;
+  issues?: AnswerIssue[];
+  reviewAttempt?: Attempt;
 };
 
 export class ApiError extends Error {

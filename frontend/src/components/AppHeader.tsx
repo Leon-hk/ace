@@ -95,7 +95,7 @@ export function AppHeader({ inModule, streak, onUpload, onRename, username, onSi
         {username && <div className="flex flex-wrap items-center gap-2">
           {streak && <StreakButton streak={streak} />}
           {inModule && onRename && (
-            <button type="button" onClick={onRename} aria-label="Rename module" title="Rename module" className="cursor-pointer rounded-xl p-2 text-ace-strong hover:bg-ace-soft">
+            <button type="button" onClick={onRename} aria-label="Edit module" title="Edit module" className="cursor-pointer rounded-xl p-2 text-ace-strong hover:bg-ace-soft">
               <Pencil aria-hidden="true" size={17} />
             </button>
           )}

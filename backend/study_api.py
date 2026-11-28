@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, StringConstraints
 
+from .free_text_grading import GradingUnavailable, cached_assessment, grade_prefix
 from .study_auth import user_session
 from .study_store import StudyStore, encode, key, s3_storage
 from .upload_worker import (
@@ -36,10 +37,17 @@ class AttemptInput(BaseModel):
     confidence: dict[QuestionId, Confidence] = Field(default_factory=dict, max_length=100)
 
 
+class ReviewSubmission(BaseModel):
+    reviewId: UUID
+    sessionId: UUID
+    confidence: Confidence = "unsure"
+    sessionComplete: bool = False
+
+
 class QuestionCheck(BaseModel):
     questionId: QuestionId
     answer: Answer
-    selfMarked: bool = False
+    review: ReviewSubmission | None = None
 
 
 def now():
@@ -53,6 +61,8 @@ def course_record(store, user_id, course_id):
     course = store.get(user_id, f"COURSE#{course_id}")
     if not course:
         raise HTTPException(404, "Dieser Kurs wurde nicht gefunden.")
+    if course.get("status") == "deleting":
+        raise HTTPException(409, "Dieser Kurs wird gelöscht.")
     return course_summary(course)
 
 
@@ -78,7 +88,7 @@ def upload_summary(upload):
 def attempt_summary(attempt):
     return {
         name: attempt[name]
-        for name in ("attemptId", "uploadId", "unitId", "earned", "possible", "completedAt", "reviews")
+        for name in ("attemptId", "uploadId", "unitId", "earned", "possible", "completedAt", "reviews", "sessionId", "sessionComplete")
         if name in attempt
     }
 
@@ -117,17 +127,27 @@ def quiz_questions(unit):
             yield question, index
 
 
-def grade_question(question, index, answer, self_marked):
+def grade_question(question, index, answer):
     if index is None:
-        correct = self_marked and bool(answer.strip())
+        correct = False
         solution = question["correct_answer"]
     else:
         options = question["options"]
-        if self_marked or (answer and answer not in {str(i) for i in range(len(options))}):
+        if answer and answer not in {str(i) for i in range(len(options))}:
             raise HTTPException(422, "Bitte wähle eine gültige Antwort aus.")
         correct = answer == str(index)
         solution = options[index]
     return {"correct": correct, "answer": solution, "explanation": question["explanation"]}
+
+
+def grade_answer(store, user_id, course_id, upload_id, unit_id, question, index, answer):
+    if index is not None or not answer.strip():
+        return grade_question(question, index, answer)
+    try:
+        assessment = cached_assessment(store, user_id, course_id, upload_id, unit_id, question, answer)
+    except GradingUnavailable as error:
+        raise HTTPException(503, "Detailed feedback is temporarily unavailable. Please try again.") from error
+    return {**assessment, "answer": question["correct_answer"]}
 
 
 @router.get("")
@@ -159,6 +179,34 @@ def rename_course(course_id: str, body: CourseInput, store: Store, session: Sess
             raise HTTPException(404, "Dieser Kurs wurde nicht gefunden.") from error
         raise
     return {"courseId": course_id, "title": body.title}
+
+
+@router.delete("/{course_id}", status_code=204)
+def delete_course(course_id: str, store: Store, session: Session):
+    if course_id == "gbs":
+        raise HTTPException(403, "Der gemeinsame GBS-Kurs kann nicht gelöscht werden.")
+    user_id = session["accountId"]
+    record_key = f"COURSE#{course_id}"
+    course = store.get(user_id, record_key)
+    if not course:
+        return
+
+    if course.get("status") != "deleting":
+        transition = upload_update(store, course, {"status": "deleting"})
+        transition["ConditionExpression"] = "attribute_exists(userId)"
+        try:
+            store.client.update_item(**transition)
+        except ClientError as error:
+            if error.response["Error"]["Code"] == "ConditionalCheckFailedException":
+                return
+            raise
+
+    for upload in store.query(user_id, f"UPLOAD#{course_id}#"):
+        remove_upload(store, user_id, course_id, upload["uploadId"])
+    for prefix in (f"ATTEMPT#{course_id}#", f"FREE_TEXT_GRADE#{course_id}#"):
+        for record in store.query(user_id, prefix):
+            store.delete(user_id, record["recordKey"])
+    store.delete(user_id, record_key)
 
 
 @router.get("/{course_id}")
@@ -235,6 +283,11 @@ def persist_upload(store, user_id, course_id, upload_id, filename, path, checksu
             raise
         existing = existing_upload()
         if not existing:
+            try:
+                course_record(store, user_id, course_id)
+            except HTTPException:
+                s3.delete_object(Bucket=bucket, Key=object_key)
+                raise
             raise
         upload = existing
     wake.set()
@@ -275,7 +328,10 @@ async def upload_pdf(
 def delete_upload(course_id: str, upload_id: UUID, store: Store, session: Session):
     user_id = session["accountId"]
     course_record(store, user_id, course_id)
-    upload_id = str(upload_id)
+    remove_upload(store, user_id, course_id, str(upload_id))
+
+
+def remove_upload(store, user_id, course_id, upload_id):
     record_key = upload_key(course_id, upload_id)
     upload = store.get(user_id, record_key)
     if not upload:
@@ -305,7 +361,7 @@ def delete_upload(course_id: str, upload_id: UUID, store: Store, session: Sessio
     for field in ("objectKey", "outlineKey"):
         if upload.get(field):
             s3.delete_object(Bucket=bucket, Key=upload[field])
-    for prefix in (unit_prefix(course_id, upload_id), unit_metadata_prefix(course_id, upload_id)):
+    for prefix in (unit_prefix(course_id, upload_id), unit_metadata_prefix(course_id, upload_id), grade_prefix(course_id, upload_id)):
         for unit in store.query(user_id, prefix):
             store.delete(user_id, unit["recordKey"])
     store.delete(user_id, record_key)
@@ -338,8 +394,6 @@ def get_unit(course_id: str, upload_id: str, unit_id: str, store: Store, session
     questions = []
     for question, index in quiz_questions(unit):
         preview = {name: question[name] for name in ("id", "question", "options")}
-        if index is None:
-            preview["modelAnswer"] = question["correct_answer"]
         questions.append(preview)
     return {**unit_metadata(unit), "questionCount": len(questions), "summary": unit["compact_summary"], "questions": questions}
 
@@ -354,7 +408,32 @@ def check_question(
         if question["id"] == body.questionId:
             if not body.answer.strip():
                 raise HTTPException(422, "Bitte beantworte die Frage.")
-            return {**grade_question(question, index, body.answer, body.selfMarked), "correctIndex": index}
+            grade = grade_answer(store, session["accountId"], course_id, upload_id, unit_id, question, index, body.answer)
+            result = {**grade, "correctIndex": index}
+            if body.review:
+                review = body.review
+                attempt_id = str(review.reviewId)
+                user_id = session["accountId"]
+                attempt = persist_attempt(store, user_id, course_id, {
+                    **key(user_id, f"ATTEMPT#{course_id}#{attempt_id}"),
+                    "attemptId": attempt_id,
+                    "uploadId": upload_id,
+                    "unitId": unit_id,
+                    "earned": int(grade["correct"]),
+                    "possible": 1,
+                    "completedAt": now(),
+                    "answers": {body.questionId: body.answer},
+                    "selfMarked": [],
+                    "reviews": [{
+                        "questionId": body.questionId,
+                        "correct": grade["correct"],
+                        "confidence": review.confidence,
+                    }],
+                    "sessionId": str(review.sessionId),
+                    "sessionComplete": review.sessionComplete,
+                })
+                result["reviewAttempt"] = attempt_summary(attempt)
+            return result
     raise HTTPException(404, "Diese Frage wurde nicht gefunden.")
 
 
@@ -378,7 +457,7 @@ def save_attempt(
     feedback = {}
     reviews = []
     for question_id, (question, index) in questions.items():
-        grade = grade_question(question, index, body.answers.get(question_id, ""), question_id in body.selfMarked)
+        grade = grade_answer(store, user_id, course_id, upload_id, unit_id, question, index, body.answers.get(question_id, ""))
         earned += int(grade["correct"])
         feedback[question_id] = grade
         if question_id in body.confidence:
@@ -398,15 +477,34 @@ def save_attempt(
         "selfMarked": sorted(body.selfMarked),
         "reviews": reviews,
     }
+    attempt = persist_attempt(store, user_id, course_id, attempt)
+    return {**attempt_summary(attempt), "feedback": feedback}
+
+
+def persist_attempt(store, user_id, course_id, attempt):
+    record_key = attempt["recordKey"]
     try:
-        store.put(attempt)
+        if course_id == "gbs":
+            store.put(attempt)
+        else:
+            store.client.transact_write_items(TransactItems=[
+                {"ConditionCheck": store.active_course_condition(user_id, course_id)},
+                {"Put": store.new_item(attempt)},
+            ])
     except ClientError as error:
-        if error.response["Error"]["Code"] != "ConditionalCheckFailedException":
+        reasons = error.response.get("CancellationReasons") or []
+        if reasons and reasons[0].get("Code") == "ConditionalCheckFailed":
+            raise HTTPException(409, "Dieser Kurs wurde gelöscht oder wird gerade gelöscht.") from error
+        duplicate = error.response["Error"]["Code"] == "ConditionalCheckFailedException" or (
+            len(reasons) > 1 and reasons[1].get("Code") == "ConditionalCheckFailed"
+        )
+        if not duplicate:
             raise
         existing = store.get(user_id, record_key)
         if not existing or any(
-            existing[name] != attempt[name] for name in ("uploadId", "unitId", "answers", "selfMarked")
-        ) or existing.get("reviews", []) != reviews:
+            existing.get(name) != attempt.get(name)
+            for name in ("uploadId", "unitId", "answers", "selfMarked", "sessionId", "sessionComplete")
+        ) or existing.get("reviews", []) != attempt.get("reviews", []):
             raise HTTPException(409, "Diese Versuchs-ID wurde bereits verwendet.") from error
         attempt = existing
-    return {**attempt_summary(attempt), "feedback": feedback}
+    return attempt

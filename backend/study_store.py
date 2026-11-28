@@ -85,6 +85,15 @@ class StudyStore:
             "ConditionExpression": "attribute_not_exists(userId)",
         }
 
+    def active_course_condition(self, user_id, course_id):
+        return {
+            "TableName": self.name,
+            "Key": encode(key(user_id, f"COURSE#{course_id}")),
+            "ConditionExpression": "attribute_exists(userId) AND (attribute_not_exists(#status) OR #status <> :deleting)",
+            "ExpressionAttributeNames": {"#status": "status"},
+            "ExpressionAttributeValues": encode({":deleting": "deleting"}),
+        }
+
     def set_course_title(self, user_id, course_id, title):
         shared = course_id == "gbs"
         record_key = "COURSE_TITLE#gbs" if shared else f"COURSE#{course_id}"

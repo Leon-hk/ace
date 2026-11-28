@@ -53,9 +53,10 @@ def enqueue(store, upload, *, retry=False):
         write = {"Update": update}
     else:
         write = {"Put": store.new_item(upload)}
-    store.client.transact_write_items(
-        TransactItems=[write, {"Put": store.new_item(job)}],
-    )
+    actions = [write, {"Put": store.new_item(job)}]
+    if upload["courseId"] != "gbs":
+        actions.append({"ConditionCheck": store.active_course_condition(user_id, upload["courseId"])})
+    store.client.transact_write_items(TransactItems=actions)
 
 
 def upload_update(store, upload, fields):
