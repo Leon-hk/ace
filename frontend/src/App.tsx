@@ -74,6 +74,7 @@ export default function App() {
 
   return (
     <div data-theme="iris" className="universe-page min-h-screen text-module-ink">
+      <div className="universe-meteors" aria-hidden="true" />
       <AppHeader inModule={false} />
       {session.status === 'anonymous' && <SignIn onAccount={(account) => setSession({ status: 'signed-in', account })} />}
       {session.status === 'loading' && <p role="status" className="mx-auto max-w-md px-5 py-12">Opening ACE …</p>}
@@ -316,6 +317,7 @@ function Library({ account, onSignedOut }: { account: Account; onSignedOut: () =
   return (
     <MotionConfig reducedMotion="user">
       <div data-theme={activeModule?.color ?? 'iris'} className="universe-page min-h-screen text-module-ink antialiased selection:bg-module-soft">
+        <div className="universe-meteors" aria-hidden="true" />
         <AppHeader
           inModule={Boolean(moduleId)}
           quizActive={quizActive}
@@ -843,6 +845,7 @@ function StudyPage({ studyModule, onQuizActive, streak, retrying, deleting, onDe
               <div>
                 <p className="mb-2 text-sm font-bold text-module-strong">{courseTitle}</p>
                 <h1 id="path-title" className="text-4xl font-black tracking-tight text-module-ink sm:text-5xl">Your learning path</h1>
+                <div className="mt-5 max-w-sm"><CourseProgress course={studyModule} /></div>
               </div>
               <AceBuddy {...dashboardBuddy} playful />
             </div>
@@ -856,11 +859,8 @@ function StudyPage({ studyModule, onQuizActive, streak, retrying, deleting, onDe
               </div>
             )}
 
-            {(topics.length > 0 || !processing) && <div className="mt-5 rounded-[2rem] border border-module-line bg-module-panel">
-              <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-5 border-b border-module-line px-5 py-4 sm:px-8">
-                <div className="w-full max-w-sm"><CourseProgress course={studyModule} /></div>
-              </div>
-              <div className="path-backdrop px-4 pt-10 sm:px-8">
+            {(topics.length > 0 || !processing) && (
+              <div className="path-backdrop mt-5 px-4 pt-10 sm:px-8">
                 {loadingLesson && <p role="status" className="mb-4 text-sm">Loading chapter …</p>}
                 {lessonError && <p role="alert" className="mb-4 text-sm text-rose-200">{lessonError}</p>}
                 {topics.length > 0 ? (
@@ -869,7 +869,7 @@ function StudyPage({ studyModule, onQuizActive, streak, retrying, deleting, onDe
                     onStart={(chapterId) => void startSession(chapterId)} />
                 ) : <p className="pb-10 text-sm text-slate-200">Upload a PDF to create chapters for this course.</p>}
               </div>
-            </div>}
+            )}
             <CourseActivity studyModule={studyModule} retrying={retrying} deleting={deleting} onDelete={onDelete} onRetry={onRetry} />
           </motion.section>
         )}

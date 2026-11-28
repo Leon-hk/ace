@@ -1,7 +1,8 @@
-import { ArrowRight, Pencil, Plus } from 'lucide-react';
+import { Pencil, Plus } from 'lucide-react';
 import { moduleHref, type StudyModule } from '../lib/modules';
 import { isPending } from '../lib/studyApi';
 import { CourseProgress } from './CourseProgress';
+import { CourseShip } from './CourseShip';
 import { ProcessingIndicator } from './ProcessingIndicator';
 
 interface ModuleLibraryProps {
@@ -12,45 +13,47 @@ interface ModuleLibraryProps {
 }
 
 export function ModuleLibrary({ modules, username, onCreateModule, onRenameModule }: ModuleLibraryProps) {
+  const shipDesignByCourse = new Map(modules.map(({ id }) => id).sort().map((id, index) => [id, index]));
+
   return (
     <section aria-labelledby="modules-title" className="mx-auto max-w-5xl py-6 sm:py-12">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <h1 id="modules-title" className="text-4xl font-black tracking-tight text-module-ink sm:text-5xl">Welcome, {username}!</h1>
       </div>
       <h2 className="mt-2 text-3xl font-bold tracking-tight text-module-ink sm:text-4xl">Your courses</h2>
-      <div className="mt-8 grid gap-5 sm:grid-cols-2 sm:gap-6">
+      <div className="mt-8 grid gap-x-10 gap-y-8 sm:grid-cols-2">
         {modules.map((module) => (
-          <div key={module.id} data-theme={module.color} className="course-ship relative">
-            <a href={moduleHref(module.id)} className="course-ship-link">
-              <span className="course-ship-engine" aria-hidden="true" />
-              <span className="course-ship-cockpit min-w-0">
-                <span className="block break-words pr-8 text-lg font-extrabold leading-tight">{module.courseTitle}</span>
-                <span className="mt-3 block"><CourseProgress course={module} /></span>
-                {module.uploads.some(isPending) && (
-                  <span className="mt-3 block" role="status"><ProcessingIndicator /></span>
-                )}
-              </span>
-              <ArrowRight className="course-ship-arrow" aria-hidden="true" size={18} />
-            </a>
-            <button
-              type="button"
-              onClick={() => onRenameModule(module)}
-              aria-label={`Edit ${module.courseTitle}`}
-              title="Edit course"
-              className="course-ship-edit grid size-8 cursor-pointer place-items-center rounded-lg text-module-strong hover:bg-module-soft focus-visible:outline-2 focus-visible:outline-module-strong"
-            >
-              <Pencil aria-hidden="true" size={15} />
-            </button>
+          <div key={module.id} data-theme={module.color} className="course-ship mx-auto w-full max-w-xs">
+            <div className="relative">
+              <a href={moduleHref(module.id)} className="course-ship-link">
+                <CourseShip design={shipDesignByCourse.get(module.id)} />
+                <span className="block break-words px-9 text-center text-lg font-extrabold leading-tight">{module.courseTitle}</span>
+              </a>
+              <button
+                type="button"
+                onClick={() => onRenameModule(module)}
+                aria-label={`Edit ${module.courseTitle}`}
+                title="Edit course"
+                className="absolute right-0 bottom-0 grid size-8 cursor-pointer place-items-center rounded-lg text-module-strong hover:bg-module-soft focus-visible:outline-2 focus-visible:outline-module-strong"
+              >
+                <Pencil aria-hidden="true" size={15} />
+              </button>
+            </div>
+            <div className="mt-3 px-5">
+              <CourseProgress course={module} />
+              {module.uploads.some(isPending) && (
+                <div className="mt-3" role="status"><ProcessingIndicator /></div>
+              )}
+            </div>
           </div>
         ))}
-        <div className="course-ship course-ship--new">
+        <div className="course-ship course-ship--new mx-auto w-full max-w-xs">
           <button type="button" onClick={onCreateModule} className="course-ship-link">
-            <span className="course-ship-engine" aria-hidden="true" />
-            <span className="course-ship-cockpit flex min-w-0 items-center gap-2.5">
-              <Plus aria-hidden="true" size={21} className="shrink-0" />
-              <span className="text-lg font-extrabold leading-tight">New course</span>
+            <CourseShip isNew />
+            <span className="flex items-center justify-center gap-2 text-lg leading-tight font-extrabold">
+              <Plus aria-hidden="true" size={19} />
+              New course
             </span>
-            <ArrowRight className="course-ship-arrow" aria-hidden="true" size={18} />
           </button>
         </div>
       </div>

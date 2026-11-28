@@ -83,66 +83,115 @@ body {
 
 .universe-page {
   isolation: isolate;
-  background-color: var(--module-page);
-  background-image: linear-gradient(180deg, #080c1833, #080c18b0), url('/ace-universe.jpg');
-  background-position: center;
+  background-color: #130e2a;
+  background-image:
+    radial-gradient(ellipse at 78% 24%, #74409a64, transparent 58%),
+    radial-gradient(ellipse at 18% 78%, #b94e6755, transparent 55%),
+    radial-gradient(ellipse at 87% 100%, #ed842d58, transparent 56%),
+    linear-gradient(155deg, #111027 4%, #2b1749 45%, #552546 73%, #783b2f 100%);
   background-size: cover;
   background-attachment: fixed;
 }
 
 .universe-page::before,
-.path-backdrop::before,
-.path-backdrop::after {
+.universe-page::after {
   content: '';
+  position: fixed;
   inset: 0;
   z-index: -1;
+  background-repeat: repeat;
   pointer-events: none;
 }
 
-.universe-page::before,
-.path-backdrop::before {
-  background:
-    radial-gradient(ellipse at 22% 32%, #5661ce38, transparent 48%),
-    radial-gradient(ellipse at 78% 72%, #388f9a2b, transparent 44%);
-  background-size: 120% 120%;
-  animation: nebula-drift 26s ease-in-out infinite alternate;
-}
-
 .universe-page::before {
-  position: fixed;
+  background-image:
+    linear-gradient(#ab72d0 0 0),
+    linear-gradient(#e9af7d 0 0),
+    linear-gradient(#6ad9e1 0 0),
+    linear-gradient(#e998d0 0 0),
+    linear-gradient(#9679be 0 0),
+    linear-gradient(#f7d99f 0 0),
+    linear-gradient(#ada0de 0 0),
+    linear-gradient(#8d68b4 0 0),
+    linear-gradient(#d899ad 0 0),
+    linear-gradient(#ac9ce0 0 0),
+    linear-gradient(#d7b5ec 0 0);
+  background-size:
+    2px 2px, 2px 2px, 3px 3px, 2px 2px, 3px 3px, 2px 2px,
+    1px 1px, 2px 2px, 1px 1px, 2px 2px, 1px 1px;
+  background-position:
+    7% 13%, 25% 8%, 54% 22%, 77% 5%, 91% 15%, 38% 42%,
+    11% 62%, 60% 29%, 72% 54%, 85% 86%, 34% 77%;
+  background-repeat: no-repeat;
+  box-shadow: inset 0 -22vh 22vh -18vh #100e2680;
 }
 
-.path-backdrop::before,
-.path-backdrop::after {
-  position: absolute;
-  border-radius: inherit;
-}
-
-.path-backdrop::after {
-  background:
-    radial-gradient(circle at 24px 42px, #cbd8ff 0 1px, transparent 2px),
-    radial-gradient(circle at 133px 97px, #a8e6ed 0 1px, transparent 2px);
-  background-size: 271px 223px, 337px 281px;
-  animation: universe-twinkle 7s ease-in-out infinite alternate;
-}
-
-@keyframes nebula-drift {
-  from { background-position: 0% 35%; opacity: 0.45; }
-  to { background-position: 100% 65%; opacity: 0.85; }
+.universe-page::after {
+  background-image:
+    linear-gradient(#ffdc91 0 0),
+    linear-gradient(#f4bbdc 0 0),
+    linear-gradient(#79dfea 0 0),
+    linear-gradient(#a273cf 0 0),
+    linear-gradient(#d089bc 0 0),
+    linear-gradient(#e19178 0 0),
+    linear-gradient(#b4a9f2 0 0);
+  background-size:
+    3px 3px, 2px 2px, 3px 3px, 2px 2px, 3px 3px, 2px 2px, 2px 2px;
+  background-position:
+    14% 31%, 32% 17%, 67% 9%, 83% 42%, 93% 71%, 43% 66%, 20% 82%;
+  background-repeat: no-repeat;
+  animation: universe-twinkle 5s ease-in-out infinite alternate;
 }
 
 @keyframes universe-twinkle {
-  from { opacity: 0.13; }
-  to { opacity: 0.55; }
+  from { opacity: 0.35; }
+  to { opacity: 0.9; }
+}
+
+.universe-meteors {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.universe-meteors::before,
+.universe-meteors::after {
+  content: '';
+  position: absolute;
+  top: 16%;
+  left: 20%;
+  width: 84px;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #aa89e478 72%, #fff1cf 96%);
+  box-shadow: 0 0 6px #c6a4f160;
+  opacity: 0;
+  animation: universe-meteor 14s linear -4s infinite;
+}
+
+.universe-meteors::after {
+  top: 48%;
+  left: 54%;
+  width: 58px;
+  animation-delay: -10s;
+}
+
+@keyframes universe-meteor {
+  0%, 9%, 100% { opacity: 0; }
+  0% { transform: translate(0, 0) rotate(26deg); }
+  2% { opacity: 0.82; }
+  7% { opacity: 0.58; }
+  9%, 100% { transform: translate(min(35vw, 300px), min(17vw, 145px)) rotate(26deg); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .universe-page::before,
-  .path-backdrop::before,
-  .path-backdrop::after {
+  .universe-page::after {
     animation: none;
-    opacity: 0.25;
+    opacity: 0.65;
   }
+
+  .universe-meteors { display: none; }
 }
 
 .universe-header {
@@ -154,9 +203,7 @@ body {
   position: relative;
   isolation: isolate;
   --orbit-glow: color-mix(in srgb, var(--module-accent) 32%, #e6ecff);
-  border-radius: 0 0 2rem 2rem;
   color: #edf3ff;
-  background: #070c1a url('/ace-universe.jpg') center top / max(100%, 65rem) auto repeat-y;
 }
 
 .learning-path {
@@ -216,15 +263,15 @@ body {
 }
 
 .lesson-disc {
-  --planet-light: var(--orbit-glow);
-  --planet-mid: var(--module-accent);
-  --planet-shadow: color-mix(in srgb, var(--module-accent) 42%, #071024);
-  --planet-surface:
-    linear-gradient(#ffffff42 0 0) 18px 12px / 24px 6px no-repeat,
-    linear-gradient(#ffffff30 0 0) 12px 24px / 42px 6px no-repeat,
-    linear-gradient(#11153968 0 0) 18px 42px / 48px 6px no-repeat,
-    linear-gradient(#ffffff24 0 0) 24px 48px / 42px 6px no-repeat,
-    linear-gradient(#10152f75 0 0) 18px 60px / 42px 6px no-repeat;
+  --planet-sky: #ffbb52;
+  --planet-horizon: #ed6e48;
+  --planet-shadow: #94445f;
+  --planet-band: #ffe081;
+  --planet-surface: linear-gradient(
+    161deg,
+    transparent 0% 51%, var(--planet-band) 51% 55%, transparent 55% 63%,
+    var(--planet-band) 63% 65%, transparent 65% 70%, #ff965b 70% 78%, transparent 78%
+  );
   position: relative;
   display: grid;
   place-items: center;
@@ -235,67 +282,68 @@ body {
   transition: transform 150ms;
 }
 
-.lesson-disc::before,
-.lesson-disc::after {
+.lesson-disc::before {
   content: '';
   position: absolute;
-  pointer-events: none;
-}
-
-.lesson-disc::before {
   inset: 0;
   background:
     var(--planet-surface),
-    linear-gradient(180deg, var(--planet-light) 0 6px, transparent 6px 54px, #070d2855 54px),
-    linear-gradient(90deg, var(--planet-light) 0 6px, var(--planet-mid) 6px 48px, var(--planet-shadow) 48px);
+    linear-gradient(var(--planet-sky) 0 57%, var(--planet-horizon) 57% 83%, var(--planet-shadow) 83%);
   clip-path: polygon(
-    24px 0, 48px 0, 48px 6px, 60px 6px, 60px 12px, 66px 12px,
-    66px 24px, 72px 24px, 72px 48px, 66px 48px, 66px 60px, 60px 60px,
-    60px 66px, 48px 66px, 48px 72px, 24px 72px, 24px 66px, 12px 66px,
-    12px 60px, 6px 60px, 6px 48px, 0 48px, 0 24px, 6px 24px,
-    6px 12px, 12px 12px, 12px 6px, 24px 6px
+    27px 0px, 27px 3px, 18px 3px, 18px 6px, 15px 6px, 15px 9px,
+    12px 9px, 12px 12px, 9px 12px, 9px 15px, 6px 15px, 6px 18px,
+    3px 18px, 3px 27px, 0px 27px, 0px 45px, 3px 45px, 3px 54px,
+    6px 54px, 6px 57px, 9px 57px, 9px 60px, 12px 60px, 12px 63px,
+    15px 63px, 15px 66px, 18px 66px, 18px 69px, 27px 69px, 27px 72px,
+    45px 72px, 45px 69px, 54px 69px, 54px 66px, 57px 66px, 57px 63px,
+    60px 63px, 60px 60px, 63px 60px, 63px 57px, 66px 57px, 66px 54px,
+    69px 54px, 69px 45px, 72px 45px, 72px 27px, 69px 27px, 69px 18px,
+    66px 18px, 66px 15px, 63px 15px, 63px 12px, 60px 12px, 60px 9px,
+    57px 9px, 57px 6px, 54px 6px, 54px 3px, 45px 3px, 45px 0px
   );
 }
 
 .lesson-disc--recommended {
-  filter: drop-shadow(0 0 10px var(--planet-mid));
+  filter: drop-shadow(0 0 9px #ffae5d60);
 }
 
 .lesson-disc[data-surface="crater"] {
+  --planet-sky: #ff9274;
+  --planet-horizon: #dc5264;
+  --planet-shadow: #84355e;
   --planet-surface:
-    linear-gradient(#11153966 0 0) 18px 18px / 12px 12px no-repeat,
-    linear-gradient(#ffffff36 0 0) 18px 30px / 12px 6px no-repeat,
-    linear-gradient(#11153977 0 0) 42px 36px / 12px 12px no-repeat,
-    linear-gradient(#ffffff26 0 0) 42px 48px / 12px 6px no-repeat,
-    linear-gradient(#11153966 0 0) 24px 48px / 6px 6px no-repeat;
+    linear-gradient(#a63f6355 0 0) 18px 18px / 12px 9px no-repeat,
+    linear-gradient(#ffc292a0 0 0) 18px 27px / 12px 3px no-repeat,
+    linear-gradient(#a63f6388 0 0) 42px 36px / 15px 12px no-repeat,
+    linear-gradient(#ffc29280 0 0) 42px 48px / 15px 3px no-repeat,
+    linear-gradient(#a63f6390 0 0) 27px 45px / 6px 6px no-repeat;
+}
+
+.lesson-disc[data-surface="rings"] {
+  --planet-sky: #ffc45f;
+  --planet-horizon: #f28754;
+  --planet-shadow: #ac4a65;
+  --planet-band: #ffe495;
 }
 
 .lesson-disc[data-surface="rings"]::after {
-  top: 48px;
-  left: -6px;
-  width: 6px;
-  height: 6px;
-  background: var(--planet-light);
-  box-shadow:
-    6px 6px var(--planet-light),
-    12px 6px var(--planet-light),
-    18px 6px var(--planet-light),
-    24px 0 var(--planet-light),
-    30px 0 var(--planet-light),
-    36px -6px var(--planet-light),
-    42px -6px var(--planet-light),
-    48px -12px var(--planet-light),
-    54px -12px var(--planet-light),
-    60px -18px var(--planet-light),
-    66px -18px var(--planet-light),
-    72px -24px var(--planet-light),
-    78px -30px var(--planet-light);
+  content: '';
+  position: absolute;
+  width: 134%;
+  height: 39%;
+  border: 3px solid #d08499;
+  border-top-color: transparent;
+  border-radius: 50%;
+  transform: rotate(-24deg);
+  pointer-events: none;
 }
 
 .planet-check {
   grid-area: 1 / 1;
   z-index: 1;
-  filter: drop-shadow(0 1px 4px #070b1b);
+  padding: 3px;
+  border-radius: 50%;
+  background: #281631df;
 }
 
 .lesson-ring {
@@ -409,146 +457,85 @@ body {
 .course-ship {
   --ship-light: var(--module-strong);
   --ship-metal: var(--module-accent);
-  --ship-glass: var(--module-panel);
-  --ship-shadow: color-mix(in srgb, var(--ship-metal) 42%, #0b1020);
-  --ship-nose: clamp(1.8rem, 7vw, 3rem);
-  animation: course-ship-float 6.8s ease-in-out -1.4s infinite;
-}
-
-.course-ship:nth-child(even) {
-  animation-delay: -3.8s;
-}
-
-.course-ship:focus-within {
-  animation-play-state: paused;
-}
-
-@keyframes course-ship-float {
-  0%, 100% { translate: 0 3px; }
-  50% { translate: 0 -4px; }
 }
 
 .course-ship--new {
   --ship-light: var(--color-ace-strong);
   --ship-metal: var(--color-ace);
-  --ship-glass: var(--color-ace-soft);
 }
 
 .course-ship-link {
-  position: relative;
-  isolation: isolate;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--ship-nose);
-  align-items: center;
-  width: 100%;
-  height: 100%;
-  min-height: 10.75rem;
-  padding: 1.65rem 0 1.65rem 2.2rem;
-  color: var(--module-ink);
-  text-align: left;
-  cursor: pointer;
-  border-radius: 2px;
-  transition: filter 180ms ease;
-}
-
-.course-ship-link::before,
-.course-ship-link::after {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  pointer-events: none;
-}
-
-.course-ship-link::before {
-  inset: 0 10% 0 6%;
-  background:
-    linear-gradient(90deg, #080c184d 6px, transparent 6px) 0 0 / 12px 6px repeat-x,
-    linear-gradient(90deg, #080c184d 6px, transparent 6px) 0 100% / 12px 6px repeat-x,
-    linear-gradient(var(--ship-metal) 0 12px, var(--ship-shadow) 12px calc(100% - 12px), var(--ship-metal) 0);
-  clip-path: polygon(
-    0 12px, 6px 12px, 6px 6px, 12px 6px, 12px 0,
-    calc(100% - 30px) 0, calc(100% - 30px) calc(50% - 30px),
-    calc(100% - 24px) calc(50% - 30px), calc(100% - 24px) calc(50% - 24px),
-    calc(100% - 18px) calc(50% - 24px), calc(100% - 18px) calc(50% - 18px),
-    calc(100% - 12px) calc(50% - 18px), calc(100% - 12px) calc(50% - 12px),
-    calc(100% - 6px) calc(50% - 12px), calc(100% - 6px) calc(50% - 6px),
-    100% calc(50% - 6px), 100% calc(50% + 6px),
-    calc(100% - 6px) calc(50% + 6px), calc(100% - 6px) calc(50% + 12px),
-    calc(100% - 12px) calc(50% + 12px), calc(100% - 12px) calc(50% + 18px),
-    calc(100% - 18px) calc(50% + 18px), calc(100% - 18px) calc(50% + 24px),
-    calc(100% - 24px) calc(50% + 24px), calc(100% - 24px) calc(50% + 30px),
-    calc(100% - 30px) calc(50% + 30px), calc(100% - 30px) 100%,
-    12px 100%, 12px calc(100% - 6px), 6px calc(100% - 6px),
-    6px calc(100% - 12px), 0 calc(100% - 12px)
-  );
-}
-
-.course-ship-link::after {
-  inset: 15% 0 15% 0.85rem;
-  background: linear-gradient(
-    var(--ship-light) 0 6%, var(--ship-metal) 6% 21%, var(--ship-shadow) 21% 74%,
-    var(--ship-metal) 74% 88%, var(--ship-shadow) 88% 96%, var(--ship-light) 96%
-  );
-  clip-path: polygon(
-    0 15%, 4% 15%, 4% 7%, 9% 7%, 9% 0, 72% 0, 72% 8%, 79% 8%, 79% 16%,
-    85% 16%, 85% 26%, 91% 26%, 91% 35%, 96% 35%, 96% 43%, 100% 43%,
-    100% 57%, 96% 57%, 96% 65%, 91% 65%, 91% 74%, 85% 74%, 85% 84%,
-    79% 84%, 79% 92%, 72% 92%, 72% 100%, 9% 100%, 9% 93%, 4% 93%,
-    4% 85%, 0 85%
-  );
-}
-
-.course-ship-cockpit {
   display: block;
-  align-self: start;
-  padding: 0.65rem 0.85rem;
-  border: 1px solid color-mix(in srgb, var(--ship-light) 45%, var(--ship-glass));
-  border-radius: 2px;
-  background: var(--ship-glass);
-  box-shadow: inset 0 3px color-mix(in srgb, var(--ship-metal) 34%, var(--ship-glass)), 3px 3px #030711a0;
+  width: 100%;
+  border-radius: 0.75rem;
+  color: var(--module-ink);
+  cursor: pointer;
 }
 
-.course-ship--new .course-ship-cockpit {
-  display: flex;
-  align-self: center;
+.course-ship--new .course-ship-link,
+.course-ship-link:hover {
   color: var(--ship-light);
-}
-
-.course-ship-engine {
-  position: absolute;
-  top: 50%;
-  left: 0;
-  width: 24px;
-  height: 30px;
-  transform: translateY(-50%);
-  clip-path: polygon(0 12px, 6px 12px, 6px 6px, 12px 6px, 12px 0, 24px 0, 24px 30px, 12px 30px, 12px 24px, 6px 24px, 6px 18px, 0 18px);
-  background: linear-gradient(90deg, var(--ship-metal) 0 6px, var(--ship-light) 6px 18px, #edfaff 18px);
-  pointer-events: none;
-}
-
-.course-ship-arrow {
-  justify-self: center;
-  color: var(--ship-light);
-  filter: drop-shadow(2px 2px #020510);
-}
-
-.course-ship-edit {
-  position: absolute;
-  right: calc(var(--ship-nose) + 0.55rem);
-  top: 1.95rem;
-}
-
-.course-ship-link:hover,
-.course-ship-link:focus-visible {
-  filter: drop-shadow(2px 3px color-mix(in srgb, var(--ship-metal) 65%, transparent));
 }
 
 .course-ship-link:focus-visible {
   outline: 2px solid var(--ship-light);
-  outline-offset: 3px;
+  outline-offset: 4px;
+}
+
+.course-ship-bay {
+  display: grid;
+  place-items: center;
+  height: 9.5rem;
+  background: radial-gradient(ellipse at center, color-mix(in srgb, var(--ship-metal) 25%, transparent), transparent 68%);
+}
+
+.course-ship-sprite {
+  --flight-cycle: 7.8s;
+  --flight-offset: -1.4s;
+  position: relative;
+  display: block;
+  --ship-shade: color-mix(in srgb, var(--ship-paint) 55%, #211a3b);
+  filter: drop-shadow(3px 3px #10091d80);
+  animation: course-ship-float var(--flight-cycle) ease-in-out var(--flight-offset) infinite;
+}
+
+.course-ship:nth-child(even) .course-ship-sprite {
+  --flight-offset: -4.6s;
+}
+
+@keyframes course-ship-float {
+  0%, 100% { translate: 0 3px; }
+  43% { translate: 0 -4px; }
+  53% { translate: 4px -10px; }
+  72% { translate: 1px 0; }
+}
+
+.course-ship-pixels {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 5px;
+  height: 5px;
+}
+
+.course-ship-engines {
+  position: absolute;
+  width: 15px;
+  height: 30px;
+  margin-left: -7.5px;
+  background: linear-gradient(#fff2c2 0 10px, #ffc658 10px 15px, #ff7b42 15px 25px, #ef475c 25px);
+  clip-path: polygon(0 0, 100% 0, 100% 15px, 10px 15px, 10px 30px, 5px 30px, 5px 20px, 0 20px);
+  transform-origin: center top;
+  animation: course-ship-thrust var(--flight-cycle) linear var(--flight-offset) infinite;
+}
+
+@keyframes course-ship-thrust {
+  0%, 43%, 59%, 100% { transform: scaleY(0.45); opacity: 0.85; }
+  46%, 51% { transform: scaleY(0.8); opacity: 1; }
+  49%, 54% { transform: scaleY(1.2); opacity: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .course-ship { animation: none; }
-  .course-ship-link { transition: none; }
+  .course-ship-sprite,
+  .course-ship-engines { animation: none; }
+  .course-ship-engines { transform: scaleY(0.45); }
 }
