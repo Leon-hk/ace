@@ -18,7 +18,7 @@ export function ModuleLibrary({ modules, username, onCreateModule, onRenameModul
   return (
     <section aria-labelledby="modules-title" className="mx-auto max-w-5xl py-6 sm:py-12">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <h1 id="modules-title" className="text-4xl font-black tracking-tight text-module-ink sm:text-5xl">Welcome, {username}!</h1>
+        <h1 id="modules-title" className="retro-title text-4xl font-black tracking-tight text-module-ink sm:text-5xl">Welcome, {username}!</h1>
       </div>
       <h2 className="mt-2 text-3xl font-bold tracking-tight text-module-ink sm:text-4xl">Your courses</h2>
       <div className="mt-8 grid gap-x-10 gap-y-8 sm:grid-cols-2">
@@ -27,7 +27,7 @@ export function ModuleLibrary({ modules, username, onCreateModule, onRenameModul
             <div className="relative">
               <a href={moduleHref(module.id)} className="course-ship-link">
                 <CourseShip design={shipDesignByCourse.get(module.id)} />
-                <span className="block break-words px-9 text-center text-lg font-extrabold leading-tight">{module.courseTitle}</span>
+                <span className="block break-words px-9 text-center font-retro text-lg font-bold leading-tight">{module.courseTitle}</span>
               </a>
               <button
                 type="button"
@@ -50,7 +50,7 @@ export function ModuleLibrary({ modules, username, onCreateModule, onRenameModul
         <div className="course-ship course-ship--new mx-auto w-full max-w-xs">
           <button type="button" onClick={onCreateModule} className="course-ship-link">
             <CourseShip isNew />
-            <span className="flex items-center justify-center gap-2 text-lg leading-tight font-extrabold">
+            <span className="flex items-center justify-center gap-2 font-retro text-lg leading-tight font-bold">
               <Plus aria-hidden="true" size={19} />
               New course
             </span>

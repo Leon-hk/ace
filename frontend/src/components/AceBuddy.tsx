@@ -8,6 +8,7 @@ interface AceBuddyProps {
   mood: BuddyMood;
   message: string;
   playful?: boolean;
+  embedded?: boolean;
   onDismiss?: () => void;
 }
 
@@ -19,14 +20,14 @@ const eyes: Record<BuddyMood, string> = {
   thinking: 'M43 55h.1m24 0h.1',
 };
 
-export function AceBuddy({ mood, message, playful = false, onDismiss }: AceBuddyProps) {
+export function AceBuddy({ mood, message, playful = false, embedded = false, onDismiss }: AceBuddyProps) {
   const reduceMotion = useReducedMotion();
   const [hovered, setHovered] = useState(false);
   const expression = playful && hovered ? 'happy' : mood;
 
   return (
     <motion.div
-      className="flex items-center gap-3 rounded-3xl border border-ace-strong/20 bg-module-panel/95 p-3.5 shadow-sm sm:gap-4"
+      className={`flex items-center gap-3 sm:gap-4 ${embedded ? '' : 'rounded-3xl border border-ace-strong/20 bg-module-panel/95 p-3.5 shadow-sm'}`}
       onHoverStart={playful ? () => setHovered(true) : undefined}
       onHoverEnd={playful ? () => setHovered(false) : undefined}
     >

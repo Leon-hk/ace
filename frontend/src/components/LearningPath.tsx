@@ -74,7 +74,7 @@ export function LearningPath({ courseId, courseTitle, topics, recommendedChapter
               <div className="relative max-w-[calc(100%-5rem)] sm:max-w-full">
                 <div className="lesson-label text-center">
                   <p className="text-sm font-extrabold text-module-ink sm:text-base">{chapter.chapterTitle}</p>
-                  <span className="mt-1.5 inline-block rounded-md bg-module-soft px-1.5 py-0.5 text-xs font-black tabular-nums text-module-strong">
+                  <span className="mt-1.5 inline-block rounded-md bg-module-soft px-1.5 py-0.5 font-retro text-sm font-bold tabular-nums text-module-strong">
                     <span className="sr-only">Today’s progress </span>{Math.round(progress)}%
                   </span>
                 </div>

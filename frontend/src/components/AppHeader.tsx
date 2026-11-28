@@ -45,7 +45,7 @@ export function StreakButton({ streak, size = 26 }: { streak: DailyStreak; size?
         aria-label={`Streak: ${title}`}
         title="View streak"
         onClick={() => dialog.current?.showModal()}
-        className="flex cursor-pointer items-center gap-1.5 rounded-xl px-2 py-1.5 text-lg font-black tabular-nums text-module-ink hover:bg-ace-soft"
+        className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-streak/25 bg-streak-soft/55 px-2.5 py-1 font-retro text-lg font-bold tabular-nums text-module-ink transition-colors hover:border-streak/60 hover:bg-streak-soft"
       >
         <StreakIcon size={size} />
         {days}
@@ -81,14 +81,18 @@ export function StreakButton({ streak, size = 26 }: { streak: DailyStreak; size?
 
 export function AppHeader({ inModule, quizActive = false, streak, onUpload, onRename, username, onSignOut }: AppHeaderProps) {
   return (
-    <header className="universe-header sticky top-0 z-30 border-b border-module-line backdrop-blur-md">
+    <header className="universe-header sticky top-0 z-30 backdrop-blur-md">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 sm:px-6">
         <div className="flex items-center gap-3">
-          <a href="#/" aria-label="ACE home" className="flex items-center gap-2.5 rounded-xl text-xl font-black tracking-tight text-ace-strong">
+          <a href="#/" aria-label="ACE home" className="flex items-center gap-2.5 rounded-xl font-retro text-xl font-bold tracking-[0.12em] text-ace-strong">
             <img src={`${import.meta.env.BASE_URL}favicon.svg`} width="40" height="40" alt="" />
-            ACE
+            <span aria-hidden="true">A<span className="ace-wordmark-c" />E</span>
           </a>
-          {inModule && <a href="#/" className="rounded-lg px-2 py-1 text-sm font-bold text-ace-strong hover:bg-ace-soft">Courses</a>}
+          {inModule && (
+            <div className="border-l border-module-strong/25 pl-2 sm:pl-3">
+              <a href="#/" className="block rounded-lg px-2 py-1 text-sm font-bold text-ace-strong hover:bg-ace-soft">Courses</a>
+            </div>
+          )}
         </div>
         {username && <div className="flex flex-wrap items-center gap-2">
           {streak && <StreakButton streak={streak} />}

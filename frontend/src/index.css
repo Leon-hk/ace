@@ -13,6 +13,7 @@
 }
 
 @theme {
+  --font-retro: "Pixelify Sans", "SFMono-Regular", Consolas, monospace;
   --color-ace: #237464;
   --color-ace-hover: #287c6b;
   --color-ace-strong: #89e1c4;
@@ -79,6 +80,16 @@
 
 body {
   margin: 0;
+}
+
+.universe-page :is(h1, h2):not(.study-summary *) {
+  font-family: var(--font-retro);
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.retro-title {
+  text-shadow: 2px 2px #a66fc755;
 }
 
 .universe-page {
@@ -195,8 +206,73 @@ body {
 }
 
 .universe-header {
-  background: linear-gradient(100deg, #121c30f5, #090e1bf5 56%, #17182cf5);
-  box-shadow: 0 6px 28px #02051180;
+  background:
+    radial-gradient(ellipse at 88% 110%, #ad60352b, transparent 54%),
+    linear-gradient(105deg, #251533f7, #140f26f7 55%, #351b30f5);
+  box-shadow: 0 6px 24px #100b1e88;
+}
+
+.universe-header::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 1px;
+  background: linear-gradient(90deg, #a776c057, #d2a2e073 42%, #ec9b6e85 86%, #a76a5757);
+  pointer-events: none;
+}
+
+.ace-wordmark-c {
+  display: inline-block;
+  width: 0.56em;
+  height: 0.65em;
+  margin-inline-end: 0.12em;
+  background: currentColor;
+  clip-path: polygon(
+    20% 0, 100% 0, 100% 20%, 30% 20%, 30% 30%, 20% 30%,
+    20% 70%, 30% 70%, 30% 80%, 100% 80%, 100% 100%, 20% 100%,
+    20% 90%, 0 90%, 0 10%, 20% 10%
+  );
+}
+
+.course-flight-header {
+  position: relative;
+  border-block: 1px solid color-mix(in srgb, var(--module-strong) 27%, transparent);
+  background:
+    radial-gradient(ellipse at 89% 108%, #b7633b30, transparent 57%),
+    radial-gradient(ellipse at 14% 0%, #7646a638, transparent 58%),
+    linear-gradient(105deg, #211330eb, #140f26e8 59%, #311729cc);
+}
+
+.course-flight-header::before,
+.course-flight-header::after {
+  content: '';
+  position: absolute;
+  width: 22px;
+  height: 12px;
+  border-color: var(--module-strong);
+  pointer-events: none;
+}
+
+.course-flight-header::before {
+  top: -1px;
+  left: 0;
+  border-top-width: 2px;
+  border-left-width: 2px;
+}
+
+.course-flight-header::after {
+  right: 0;
+  bottom: -1px;
+  border-right-width: 2px;
+  border-bottom-width: 2px;
+}
+
+.course-flight-name::before {
+  content: '';
+  flex: 0 0 5px;
+  height: 5px;
+  background: currentColor;
+  box-shadow: 0 0 9px currentColor;
 }
 
 .path-backdrop {

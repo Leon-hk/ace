@@ -841,14 +841,16 @@ function StudyPage({ studyModule, onQuizActive, streak, retrying, deleting, onDe
             exit={{ opacity: 0 }}
             aria-labelledby="path-title"
           >
-            <div className="grid items-center gap-5 rounded-[2rem] border border-module-line bg-module-soft p-6 sm:p-8 lg:grid-cols-[1fr_minmax(20rem,0.8fr)]">
-              <div>
-                <p className="mb-2 text-sm font-bold text-module-strong">{courseTitle}</p>
-                <h1 id="path-title" className="text-4xl font-black tracking-tight text-module-ink sm:text-5xl">Your learning path</h1>
-                <div className="mt-5 max-w-sm"><CourseProgress course={studyModule} /></div>
+            <header className="course-flight-header grid items-center gap-5 px-5 py-6 sm:px-8 sm:py-8 md:grid-cols-[1fr_minmax(16rem,0.8fr)] md:gap-8">
+              <div className="min-w-0">
+                <p className="course-flight-name flex items-center gap-2 break-words text-sm font-bold text-module-strong">{courseTitle}</p>
+                <h1 id="path-title" className="retro-title mt-2 text-4xl font-black tracking-tight text-module-ink sm:text-5xl">Your learning path</h1>
+                <div className="mt-6 max-w-sm"><CourseProgress course={studyModule} /></div>
               </div>
-              <AceBuddy {...dashboardBuddy} playful />
-            </div>
+              <div className="border-t border-module-strong/20 pt-3 md:border-t-0 md:border-l md:pt-0 md:pl-6">
+                <AceBuddy {...dashboardBuddy} playful embedded />
+              </div>
+            </header>
 
             {processing && (
               <div role="status" className="mt-5 rounded-3xl border border-ace/30 bg-ace-soft/60 p-5 text-ace-strong">

@@ -7,7 +7,7 @@ export function CourseProgress({ course }: { course: StudyModule }) {
     <span className="block">
       <span className="flex items-baseline justify-between gap-2 text-xs font-bold text-module-ink">
         <span>Overall progress</span>
-        <span className="tabular-nums text-module-strong">{percentage}%</span>
+        <span className="font-retro text-sm tabular-nums text-module-strong">{percentage}%</span>
       </span>
       <span
         role="progressbar"
