@@ -1,0 +1,75 @@
+import os
+from functools import lru_cache
+
+import boto3
+from boto3.dynamodb.types import TypeDeserializer, TypeSerializer
+
+
+class ConfigurationError(Exception):
+    pass
+
+
+@lru_cache
+def aws_client(service, region):
+    return boto3.session.Session().client(service, region_name=region)
+
+
+def s3_storage():
+    region = os.getenv("AWS_REGION")
+    bucket = os.getenv("S3_UPLOAD_BUCKET")
+    if not region or not bucket:
+        raise ConfigurationError("Der PDF-Speicher ist nicht konfiguriert.")
+    return aws_client("s3", region), bucket
+
+
+def encode(values):
+    serializer = TypeSerializer()
+    return {name: serializer.serialize(value) for name, value in values.items()}
+
+
+def decode(values):
+    deserializer = TypeDeserializer()
+    return {name: deserializer.deserialize(value) for name, value in values.items()}
+
+
+def key(user_id, record_key):
+    return {"userId": user_id, "recordKey": record_key}
+
+
+class StudyStore:
+    def __init__(self):
+        region = os.getenv("AWS_REGION")
+        self.name = os.getenv("DYNAMODB_TABLE")
+        if not region or not self.name:
+            raise ConfigurationError("Die Datenbank ist nicht konfiguriert.")
+        self.client = aws_client("dynamodb", region)
+
+    def get(self, user_id, record_key):
+        result = self.client.get_item(
+            TableName=self.name, Key=encode(key(user_id, record_key)), ConsistentRead=True,
+        )
+        return decode(result["Item"]) if "Item" in result else None
+
+    def query(self, user_id, prefix):
+        paginator = self.client.get_paginator("query")
+        for page in paginator.paginate(
+            TableName=self.name,
+            KeyConditionExpression="userId = :user AND begins_with(recordKey, :prefix)",
+            ExpressionAttributeValues=encode({":user": user_id, ":prefix": prefix}),
+            ConsistentRead=True,
+        ):
+            for item in page["Items"]:
+                yield decode(item)
+
+    def put(self, item):
+        self.client.put_item(**self.new_item(item))
+
+    def new_item(self, item):
+        return {
+            "TableName": self.name,
+            "Item": encode(item),
+            "ConditionExpression": "attribute_not_exists(userId)",
+        }
+
+    def delete(self, user_id, record_key):
+        self.client.delete_item(TableName=self.name, Key=encode(key(user_id, record_key)))

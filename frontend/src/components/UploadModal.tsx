@@ -1,19 +1,21 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { FileText, Sparkles, UploadCloud, X } from 'lucide-react';
-import { type CourseData } from '../lib/hlr';
+import { api, coursePath, errorMessage, post, type Course, type Upload } from '../lib/studyApi';
 import { AceBuddy } from './AceBuddy';
 
 interface UploadModalProps {
   open: boolean;
   onClose: () => void;
-  onCourseLoaded: (course: CourseData) => void;
+  course?: Course;
+  onQueued: (course: Course) => void;
 }
 
-export function UploadModal({ open, onClose, onCourseLoaded }: UploadModalProps) {
+export function UploadModal({ open, onClose, course, onQueued }: UploadModalProps) {
   const [file, setFile] = useState<File | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [error, setError] = useState('');
+  const draft = useRef<{ course?: Course; uploadId: string } | null>(null);
 
   async function handleGenerate() {
     if (!file || isProcessing) return;
@@ -21,28 +23,19 @@ export function UploadModal({ open, onClose, onCourseLoaded }: UploadModalProps)
     setError('');
 
     try {
-      const formData = new FormData();
-      formData.append('source', file);
-      const response = await fetch('/api/generate-course', { method: 'POST', body: formData });
-
-      if (!response.ok) {
-        if (response.status === 422) {
-          const body = await response.json();
-          if (typeof body.detail === 'string') {
-            setError(body.detail);
-            return;
-          }
-        }
-        throw new Error('Course generation failed');
-      }
-
-      const data: CourseData = await response.json();
-      if (!data.topics?.length) throw new Error('Course has no lessons');
-      onCourseLoaded(data);
+      const current = draft.current ??= { course, uploadId: crypto.randomUUID() };
+      const title = file.name.replace(/\.pdf$/i, '').trim().slice(0, 100) || 'Uploaded material';
+      current.course ??= await api<Course>('/courses', post({ title }));
+      const query = new URLSearchParams({ filename: file.name });
+      await api<Upload>(`${coursePath(current.course.courseId)}/uploads/${current.uploadId}?${query}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/pdf' }, body: file,
+      });
+      onQueued(current.course);
+      draft.current = null;
       setFile(null);
       onClose();
-    } catch {
-      setError('ACE couldn’t generate a course. Check that the course server is running and try again.');
+    } catch (error) {
+      setError(errorMessage(error));
     } finally {
       setIsProcessing(false);
     }
@@ -70,9 +63,9 @@ export function UploadModal({ open, onClose, onCourseLoaded }: UploadModalProps)
           >
             <div className="mb-5 flex items-start justify-between gap-3">
               <div>
-                <h2 id="upload-title" className="text-xl font-extrabold text-slate-900">Create a course with ACE</h2>
+                <h2 id="upload-title" className="text-xl font-extrabold text-slate-900">{course ? 'Add course material' : 'Create a course with ACE'}</h2>
                 <p className="mt-1 text-sm text-slate-600">
-                  Add a lecture deck or past exam in English or German to generate practice questions in English.
+                  Upload a lecture deck or past exam to generate summaries and practice questions.
                 </p>
               </div>
               <button
@@ -88,7 +81,7 @@ export function UploadModal({ open, onClose, onCourseLoaded }: UploadModalProps)
 
             {isProcessing ? (
               <div role="status">
-                <AceBuddy mood="thinking" message="I’m reading your PDF and building your practice lessons. This may take a few minutes." />
+                <AceBuddy mood="thinking" message="I’m uploading your PDF. You can follow its progress in the course." />
               </div>
             ) : (
               <div className="space-y-4">
@@ -99,6 +92,7 @@ export function UploadModal({ open, onClose, onCourseLoaded }: UploadModalProps)
                     className="sr-only"
                     onChange={(event) => {
                       setFile(event.target.files?.[0] ?? null);
+                      draft.current = null;
                       setError('');
                     }}
                   />

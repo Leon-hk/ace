@@ -21,7 +21,7 @@ export function LearningPath({ topics, recommendedId, now, onStart }: LearningPa
         const recommended = topic.id === recommendedId;
         const reviewDue = isReviewDue(topic, now);
         const learned = topic.learnedQuestionIds?.length ?? 0;
-        const total = topic.questions.length;
+        const total = topic.questionCount ?? topic.questions.length;
         const progress = total ? learned / total * 100 : 0;
         const ChapterIcon = progress === 100 ? Check : chapterIcons[index % chapterIcons.length];
         return (
@@ -60,7 +60,7 @@ export function LearningPath({ topics, recommendedId, now, onStart }: LearningPa
                   <span className="rounded-md bg-module-soft px-1.5 py-0.5 text-xs font-black tabular-nums text-module-strong">
                     {Math.round(progress)}%
                   </span>
-                  <span className="text-xs font-semibold text-module-muted">{learned}/{total} correct</span>
+                  {total > 0 && <span className="text-xs font-semibold text-module-muted">{learned}/{total} correct</span>}
                 </span>
                 {reviewDue && <span className="mt-1 block text-xs font-extrabold text-streak">Review due</span>}
               </span>

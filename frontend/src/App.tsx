@@ -1,13 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { ArrowRight, Target } from 'lucide-react';
 import {
   type Confidence,
-  type CourseData,
   type HlrUpdateResult,
   getExamReadiness,
   getRecallProbability,
   isReviewDue,
+  reviewXp,
   updateTopicHlr,
 } from './lib/hlr';
 import { AceBuddy, type BuddyMood } from './components/AceBuddy';
@@ -20,7 +20,12 @@ import { UploadModal } from './components/UploadModal';
 
 import { AppHeader, StreakIcon } from './components/AppHeader';
 import { ModuleLibrary } from './components/ModuleLibrary';
-import { createDemoModule, demoModuleId, moduleColors, moduleHref, readModuleId, readModules, saveModules, type StudyModule } from './lib/modules';
+import { SignIn } from './components/SignIn';
+import { createModule, moduleHref, readModuleId, type StudyModule, type StudyTopic } from './lib/modules';
+import {
+  api, ApiError, coursePath, errorMessage, isPending, post, unitPath,
+  type Account, type AnswerFeedback, type Attempt, type Course, type CourseDetail, type Unit, type Upload,
+} from './lib/studyApi';
 
 const CONFIDENCE_OPTIONS = [
   { key: 'guess', label: 'Guessing', emoji: '🎲' },
@@ -37,42 +42,153 @@ const itemVariants = {
   show: { opacity: 1, y: 0, transition: { type: 'spring' as const, stiffness: 340, damping: 26 } },
 };
 
+type Session =
+  | { status: 'loading' | 'anonymous' }
+  | { status: 'error'; message: string }
+  | { status: 'signed-in'; account: Account };
+
 export default function App() {
-  const [modules, setModules] = useState(readModules);
+  const [session, setSession] = useState<Session>({ status: 'loading' });
+  const [retry, setRetry] = useState(0);
+
+  useEffect(() => {
+    const request = new AbortController();
+    api<Account>('/auth/me', { signal: request.signal })
+      .then((account) => setSession({ status: 'signed-in', account }))
+      .catch((error: unknown) => {
+        if (request.signal.aborted) return;
+        setSession(error instanceof ApiError && error.status === 401
+          ? { status: 'anonymous' }
+          : { status: 'error', message: errorMessage(error) });
+      });
+    return () => request.abort();
+  }, [retry]);
+
+  if (session.status === 'signed-in') {
+    return <Library account={session.account} onSignedOut={() => setSession({ status: 'anonymous' })} />;
+  }
+
+  return (
+    <div data-theme="iris" className="min-h-screen bg-module-page text-module-ink">
+      <AppHeader inModule={false} streak={0} xp={0} />
+      {session.status === 'anonymous' && <SignIn onAccount={(account) => setSession({ status: 'signed-in', account })} />}
+      {session.status === 'loading' && <p role="status" className="mx-auto max-w-md px-5 py-12">Opening ACE …</p>}
+      {session.status === 'error' && (
+        <main className="mx-auto max-w-md px-5 py-12">
+          <p role="alert" className="text-rose-700">{session.message}</p>
+          <button type="button" className="mt-3 text-sm font-bold text-module underline" onClick={() => setRetry(retry + 1)}>Try again</button>
+        </main>
+      )}
+    </div>
+  );
+}
+
+function Library({ account, onSignedOut }: { account: Account; onSignedOut: () => void }) {
+  const [courses, setCourses] = useState<Course[] | null>(null);
+  const [details, setDetails] = useState<Record<string, CourseDetail>>({});
   const [moduleId, setModuleId] = useState(readModuleId);
   const [uploadOpen, setUploadOpen] = useState(false);
-  const [demoVersion, setDemoVersion] = useState(0);
-  const activeModule = modules.find((module) => module.id === moduleId);
+  const [reloadLibrary, setReloadLibrary] = useState(0);
+  const [refreshDetails, setRefreshDetails] = useState(0);
+  const [listError, setListError] = useState('');
+  const [courseErrors, setCourseErrors] = useState<Record<string, string>>({});
+  const [actionError, setActionError] = useState('');
+  const [retrying, setRetrying] = useState('');
 
   useEffect(() => {
     function handleNavigation() {
       setModuleId(readModuleId());
       window.scrollTo(0, 0);
     }
-
     window.addEventListener('hashchange', handleNavigation);
     return () => window.removeEventListener('hashchange', handleNavigation);
   }, []);
 
-  useEffect(() => saveModules(modules), [modules]);
+  useEffect(() => {
+    const request = new AbortController();
+    api<Course[]>('/courses', { signal: request.signal })
+      .then((entries) => {
+        if (request.signal.aborted) return;
+        setCourses(entries);
+        setListError('');
+      })
+      .catch((error: unknown) => {
+        if (!request.signal.aborted) setListError(errorMessage(error));
+      });
+    return () => request.abort();
+  }, [reloadLibrary]);
 
-  function addModule(course: CourseData) {
-    const id = crypto.randomUUID();
-    setModules((existing) => [
-      ...existing,
-      { ...course, id, color: moduleColors[existing.length % moduleColors.length], xp: 0, streak: 0 },
-    ]);
-    window.location.hash = moduleHref(id);
+  useEffect(() => {
+    if (!courses) return;
+    const request = new AbortController();
+    const timers: number[] = [];
+
+    async function loadCourse(id: string) {
+      try {
+        const detail = await api<CourseDetail>(coursePath(id), { signal: request.signal });
+        if (request.signal.aborted) return;
+        setDetails((current) => {
+          const attempts = new Map(current[id]?.attempts.map((attempt) => [attempt.attemptId, attempt]));
+          for (const attempt of detail.attempts) attempts.set(attempt.attemptId, attempt);
+          const ordered = [...attempts.values()].sort((a, b) => b.completedAt.localeCompare(a.completedAt));
+          return { ...current, [id]: { ...detail, attempts: ordered } };
+        });
+        setCourseErrors((current) => current[id] ? { ...current, [id]: '' } : current);
+        if (detail.uploads.some(isPending)) timers.push(window.setTimeout(() => void loadCourse(id), 3500));
+      } catch (error) {
+        if (request.signal.aborted) return;
+        setCourseErrors((current) => ({ ...current, [id]: errorMessage(error) }));
+      }
+    }
+
+    for (const course of courses) void loadCourse(course.courseId);
+    return () => {
+      request.abort();
+      for (const timer of timers) window.clearTimeout(timer);
+    };
+  }, [courses, refreshDetails]);
+
+  const modules = useMemo(() => (courses ?? []).map((course, index) =>
+    createModule(course, index, details[course.courseId])), [courses, details]);
+  const activeModule = modules.find((module) => module.id === moduleId);
+  const courseError = moduleId ? courseErrors[moduleId] : '';
+
+  function uploadQueued(course: Course) {
+    setCourses((current) => current?.some((entry) => entry.courseId === course.courseId)
+      ? current : [...(current ?? []), course]);
+    setRefreshDetails((value) => value + 1);
+    window.location.hash = moduleHref(course.courseId);
   }
 
-  function resetDemo() {
-    setModules((existing) => existing.map((module) => module.id === demoModuleId ? createDemoModule() : module));
-    setDemoVersion((version) => version + 1);
-    window.scrollTo(0, 0);
+  async function retryUpload(id: string, uploadId: string) {
+    setRetrying(uploadId);
+    setActionError('');
+    try {
+      await api<Upload>(`${coursePath(id)}/uploads/${uploadId}/retry`, post());
+      setRefreshDetails((value) => value + 1);
+    } catch (error) {
+      setActionError(errorMessage(error));
+    } finally {
+      setRetrying('');
+    }
   }
 
-  function updateModule(id: string, update: (module: StudyModule) => StudyModule) {
-    setModules((existing) => existing.map((module) => module.id === id ? update(module) : module));
+  async function signOut() {
+    try {
+      await api<void>('/auth/logout', post());
+      onSignedOut();
+    } catch (error) {
+      setActionError(errorMessage(error));
+    }
+  }
+
+  function scoreSaved(courseId: string, attempt: Attempt) {
+    setDetails((current) => {
+      const detail = current[courseId];
+      if (!detail) return current;
+      const attempts = [attempt, ...detail.attempts.filter((item) => item.attemptId !== attempt.attemptId)];
+      return { ...current, [courseId]: { ...detail, attempts } };
+    });
   }
 
   return (
@@ -82,21 +198,48 @@ export default function App() {
           inModule={Boolean(activeModule)}
           streak={activeModule?.streak ?? Math.max(0, ...modules.map((module) => module.streak))}
           xp={activeModule?.xp ?? modules.reduce((total, module) => total + module.xp, 0)}
-          onUpload={() => setUploadOpen(true)}
-          onReset={activeModule?.id === demoModuleId ? resetDemo : undefined}
+          username={account.username}
+          onUpload={courses ? () => setUploadOpen(true) : undefined}
+          onSignOut={() => void signOut()}
         />
-        {activeModule ? (
-          <StudyPage
-            key={`${activeModule.id}:${demoVersion}`}
-            studyModule={activeModule}
-            onUpdate={(update) => updateModule(activeModule.id, update)}
-          />
+        {actionError && <p role="alert" className="mx-auto max-w-5xl px-5 pt-4 text-sm font-semibold text-rose-700">{actionError}</p>}
+        {listError ? (
+          <main className="mx-auto max-w-5xl px-5 py-7">
+            <p role="alert" className="text-rose-700">{listError}</p>
+            <button type="button" className="mt-3 text-sm font-bold text-module underline" onClick={() => setReloadLibrary(reloadLibrary + 1)}>Retry course list</button>
+          </main>
+        ) : !courses ? (
+          <p role="status" className="mx-auto max-w-5xl px-5 py-7">Loading your courses …</p>
+        ) : activeModule ? (
+          <>
+            {courseError && (
+              <div className="mx-auto max-w-7xl px-5 pt-4 text-sm">
+                <p role="alert" className="text-rose-700">{courseError}</p>
+                <button type="button" className="mt-2 font-bold text-module underline" onClick={() => setRefreshDetails((value) => value + 1)}>Refresh course</button>
+              </div>
+            )}
+            {details[activeModule.id] ? (
+              <StudyPage
+                key={activeModule.id}
+                studyModule={activeModule}
+                retrying={retrying}
+                onRetry={(uploadId) => void retryUpload(activeModule.id, uploadId)}
+                onSaved={(attempt) => scoreSaved(activeModule.id, attempt)}
+              />
+            ) : !courseError && <p role="status" className="mx-auto max-w-7xl px-5 py-7">Loading this course …</p>}
+          </>
         ) : (
           <main className="mx-auto max-w-7xl px-5 py-7">
             <ModuleLibrary modules={modules} />
           </main>
         )}
-        <UploadModal open={uploadOpen} onClose={() => setUploadOpen(false)} onCourseLoaded={addModule} />
+        <UploadModal
+          key={activeModule?.id ?? 'library'}
+          open={uploadOpen}
+          onClose={() => setUploadOpen(false)}
+          course={activeModule ? { courseId: activeModule.id, title: activeModule.courseTitle } : undefined}
+          onQueued={uploadQueued}
+        />
       </div>
     </MotionConfig>
   );
@@ -104,10 +247,14 @@ export default function App() {
 
 interface StudyPageProps {
   studyModule: StudyModule;
-  onUpdate: (update: (module: StudyModule) => StudyModule) => void;
+  retrying: string;
+  onRetry: (uploadId: string) => void;
+  onSaved: (attempt: Attempt) => void;
 }
 
-function StudyPage({ studyModule, onUpdate }: StudyPageProps) {
+type Lesson = { topic: StudyTopic; summary: string; path: string };
+
+function StudyPage({ studyModule, retrying, onRetry, onSaved }: StudyPageProps) {
   const { courseTitle, topics, streak } = studyModule;
   const [now, setNow] = useState(() => Date.now());
 
@@ -116,16 +263,28 @@ function StudyPage({ studyModule, onUpdate }: StudyPageProps) {
     return () => window.clearInterval(clock);
   }, []);
 
-  // Quiz-State
-  const [activeTopicId, setActiveTopicId] = useState<string | null>(null);
+  const [lesson, setLesson] = useState<Lesson | null>(null);
+  const [loadingLesson, setLoadingLesson] = useState(false);
+  const [lessonError, setLessonError] = useState('');
   const [questionIndex, setQuestionIndex] = useState(0);
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
+  const [writtenAnswer, setWrittenAnswer] = useState('');
+  const [selfMarked, setSelfMarked] = useState(false);
   const [confidence, setConfidence] = useState<Confidence | null>(null);
   const [lastResult, setLastResult] = useState<HlrUpdateResult | null>(null);
-  const [lastCorrect, setLastCorrect] = useState(false);
+  const [lastFeedback, setLastFeedback] = useState<AnswerFeedback | null>(null);
   const [xpGain, setXpGain] = useState(0);
   const [sessionStats, setSessionStats] = useState({ correct: 0, xp: 0 });
   const [sessionDone, setSessionDone] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const requestRef = useRef<AbortController | null>(null);
+  const attempt = useRef({
+    attemptId: '', answers: {} as Record<string, string>,
+    confidence: {} as Record<string, Confidence>, selfMarked: [] as string[],
+  });
+
+  useEffect(() => () => requestRef.current?.abort(), []);
 
   const examReadiness = useMemo(() => getExamReadiness(topics, now), [topics, now]);
 
@@ -139,68 +298,121 @@ function StudyPage({ studyModule, onUpdate }: StudyPageProps) {
     })[0];
   }, [topics, now]);
 
-  const activeTopic = topics.find((t) => t.id === activeTopicId) ?? null;
-
-  const recall = Math.round(getRecallProbability(recommendedTopic, now) * 100);
+  const activeTopic = lesson?.topic;
+  const currentQuestion = activeTopic?.questions[questionIndex];
+  const recall = recommendedTopic ? Math.round(getRecallProbability(recommendedTopic, now) * 100) : 0;
   const dashboardBuddy: { mood: BuddyMood; message: string } = {
-    mood: !recommendedTopic.lastPracticed ? 'idle' : recall < 45 ? 'alert' : 'happy',
-    message: recommendedTopic.lastPracticed
+    mood: !recommendedTopic?.lastPracticed ? 'idle' : recall < 45 ? 'alert' : 'happy',
+    message: recommendedTopic?.lastPracticed
       ? `Try “${recommendedTopic.title}” next. Your estimated recall is ${recall}%, so a quick review can help.`
-      : `Ready to start? Let’s practice “${recommendedTopic.title}”.`,
+      : recommendedTopic
+        ? `Ready to start? Let’s practice “${recommendedTopic.title}”.`
+        : 'Your learning path will appear here when your study material is ready.',
   };
 
-  function startSession(topicId: string) {
-    window.scrollTo(0, 0);
-    setActiveTopicId(topicId);
-    setQuestionIndex(0);
+  function resetQuestion() {
     setSelectedOption(null);
+    setWrittenAnswer('');
+    setSelfMarked(false);
     setConfidence(null);
     setLastResult(null);
-    setSessionStats({ correct: 0, xp: 0 });
-    setSessionDone(false);
+    setLastFeedback(null);
+    setSaveError('');
+  }
+
+  async function startSession(topicId: string) {
+    if (loadingLesson) return;
+    const topic = topics.find((entry) => entry.id === topicId);
+    if (!topic) return;
+    setLoadingLesson(true);
+    setLessonError('');
+    const request = new AbortController();
+    requestRef.current = request;
+    const path = unitPath(studyModule.id, topic.uploadId, topic.unitId);
+    try {
+      const unit = await api<Unit>(path, { signal: request.signal });
+      if (request.signal.aborted) return;
+      if (!unit.questions.length) {
+        setLessonError('This chapter has no practice questions yet.');
+        return;
+      }
+      const questions = unit.questions.map((question) => ({
+        id: question.id, prompt: question.question, options: question.options, modelAnswer: question.modelAnswer,
+      }));
+      setLesson({ topic: { ...topic, questions, questionCount: questions.length }, summary: unit.summary, path });
+      attempt.current = { attemptId: crypto.randomUUID(), answers: {}, confidence: {}, selfMarked: [] };
+      setQuestionIndex(0);
+      resetQuestion();
+      setSessionStats({ correct: 0, xp: 0 });
+      setSessionDone(false);
+      window.scrollTo(0, 0);
+    } catch (error) {
+      if (!request.signal.aborted) setLessonError(errorMessage(error));
+    } finally {
+      if (!request.signal.aborted) setLoadingLesson(false);
+    }
   }
 
   function leaveSession() {
-    setActiveTopicId(null);
+    if (pending) return;
+    setLesson(null);
     setSessionDone(false);
-    setLastResult(null);
+    resetQuestion();
   }
 
-  function handleSubmitAnswer() {
-    if (!activeTopic || selectedOption === null || !confidence || lastResult) return;
-    const currentQ = activeTopic.questions[questionIndex];
-    const isCorrect = selectedOption === currentQ.correctIndex;
-    const answeredAt = Date.now();
-    const result = updateTopicHlr(activeTopic, isCorrect, confidence, answeredAt);
-    setNow(answeredAt);
-    const learned = activeTopic.learnedQuestionIds ?? [];
-    if (isCorrect && !learned.includes(currentQ.id)) {
-      result.updatedTopic.learnedQuestionIds = [...learned, currentQ.id];
+  async function handleSubmitAnswer() {
+    if (!lesson || !currentQuestion || !confidence || lastResult || pending) return;
+    const freeText = currentQuestion.options.length === 0;
+    const answer = freeText ? writtenAnswer.trim() : selectedOption === null ? '' : String(selectedOption);
+    if (!answer) return;
+    const request = new AbortController();
+    requestRef.current = request;
+    setPending(true);
+    setSaveError('');
+    try {
+      const feedback = await api<AnswerFeedback>(`${lesson.path}/check`, {
+        ...post({ questionId: currentQuestion.id, answer, selfMarked: freeText && selfMarked }),
+        signal: request.signal,
+      });
+      if (request.signal.aborted) return;
+      const answeredAt = Date.now();
+      const result = updateTopicHlr(lesson.topic, feedback.correct, confidence, answeredAt);
+      const gain = reviewXp(feedback.correct, confidence);
+      attempt.current.answers[currentQuestion.id] = answer;
+      attempt.current.confidence[currentQuestion.id] = confidence;
+      if (freeText && selfMarked) attempt.current.selfMarked.push(currentQuestion.id);
+      setNow(answeredAt);
+      setLesson({ ...lesson, topic: { ...lesson.topic, ...result.updatedTopic } });
+      setLastResult(result);
+      setLastFeedback(feedback);
+      setXpGain(gain);
+      setSessionStats((stats) => ({ correct: stats.correct + Number(feedback.correct), xp: stats.xp + gain }));
+    } catch (error) {
+      if (!request.signal.aborted) setSaveError(errorMessage(error));
+    } finally {
+      if (!request.signal.aborted) setPending(false);
     }
-    const gain = isCorrect ? (confidence === 'sure' ? 35 : 20) : 5;
-
-    onUpdate((module) => ({
-      ...module,
-      topics: module.topics.map((topic) => topic.id === activeTopic.id ? result.updatedTopic : topic),
-      xp: module.xp + gain,
-      streak: module.streak + (isCorrect ? 1 : 0),
-    }));
-    setLastResult(result);
-    setLastCorrect(isCorrect);
-    setXpGain(gain);
-    setSessionStats((s) => ({ correct: s.correct + (isCorrect ? 1 : 0), xp: s.xp + gain }));
   }
 
-  function handleNextQuestion() {
-    if (!activeTopic) return;
-    if (questionIndex + 1 < activeTopic.questions.length) {
-      setQuestionIndex((i) => i + 1);
-      setSelectedOption(null);
-      setConfidence(null);
-      setLastResult(null);
-    } else {
+  async function handleNextQuestion() {
+    if (!lesson || pending) return;
+    if (questionIndex + 1 < lesson.topic.questions.length) {
+      setQuestionIndex((index) => index + 1);
+      resetQuestion();
+      return;
+    }
+    setPending(true);
+    setSaveError('');
+    try {
+      const saved = await api<Attempt>(`${lesson.path}/attempts`, post(attempt.current));
+      onSaved(saved);
+      setSessionStats((stats) => ({ ...stats, correct: saved.earned }));
       setLastResult(null);
       setSessionDone(true);
+    } catch (error) {
+      setSaveError(errorMessage(error));
+    } finally {
+      setPending(false);
     }
   }
 
@@ -222,7 +434,7 @@ function StudyPage({ studyModule, onUpdate }: StudyPageProps) {
             streak={streak}
             onDone={leaveSession}
           />
-        ) : activeTopic ? (
+        ) : activeTopic && currentQuestion ? (
           /* ================= QUIZ-SESSION ================= */
           <motion.div
             key="quiz"
@@ -235,6 +447,7 @@ function StudyPage({ studyModule, onUpdate }: StudyPageProps) {
             <div className="flex items-center gap-4">
               <button
                 onClick={leaveSession}
+                disabled={pending}
                 className="rounded-xl px-2 py-1.5 text-lg font-semibold text-slate-400 transition hover:bg-stone-200/60 hover:text-slate-900"
                 aria-label="End lesson"
               >
@@ -252,7 +465,7 @@ function StudyPage({ studyModule, onUpdate }: StudyPageProps) {
               </div>
               <div className="flex items-center gap-1 text-sm font-bold text-streak">
                 <StreakIcon />
-                {streak}
+                {streak + sessionStats.correct}
               </div>
             </div>
 
@@ -281,6 +494,13 @@ function StudyPage({ studyModule, onUpdate }: StudyPageProps) {
               }
             />
 
+            {lesson?.summary && (
+              <details className="rounded-2xl border border-module-line bg-module-panel px-4 py-3 text-sm">
+                <summary className="cursor-pointer font-bold text-module">Study summary</summary>
+                <p className="mt-3 whitespace-pre-wrap">{lesson.summary}</p>
+              </details>
+            )}
+
             {/* Frage-Karte gleitet bei jeder neuen Frage rein */}
             <AnimatePresence mode="wait">
               <motion.div
@@ -293,11 +513,11 @@ function StudyPage({ studyModule, onUpdate }: StudyPageProps) {
               >
                 <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-module-soft px-3 py-1 text-xs font-bold text-module">
                   <Target className="h-3.5 w-3.5" />
-                  {Math.round(activeTopic.examWeight * 100)}% exam weight
+                  {Math.round(activeTopic.examWeight * 100)}% of course slides
                 </div>
 
                 <h2 className="text-xl font-bold leading-snug text-slate-900">
-                  {activeTopic.questions[questionIndex].prompt}
+                  {currentQuestion.prompt}
                 </h2>
 
                 <motion.div
@@ -306,9 +526,9 @@ function StudyPage({ studyModule, onUpdate }: StudyPageProps) {
                   animate="show"
                   className="mt-5 space-y-3"
                 >
-                  {activeTopic.questions[questionIndex].options.map((opt, idx) => {
+                  {currentQuestion.options.map((opt, idx) => {
                     const isSelected = selectedOption === idx;
-                    const isCorrectOpt = idx === activeTopic.questions[questionIndex].correctIndex;
+                    const isCorrectOpt = idx === lastFeedback?.correctIndex;
                     const showWrong = Boolean(lastResult) && isSelected && !isCorrectOpt;
                     const showRight = Boolean(lastResult) && isCorrectOpt;
 
@@ -340,7 +560,7 @@ function StudyPage({ studyModule, onUpdate }: StudyPageProps) {
                               ? { duration: 0.4 }
                               : { type: 'spring', stiffness: 500, damping: 28 }
                           }
-                          disabled={Boolean(lastResult)}
+                          disabled={pending || Boolean(lastResult)}
                           aria-pressed={isSelected}
                           onClick={() => setSelectedOption(idx)}
                           className={`flex w-full items-center gap-3.5 rounded-2xl border px-4 py-3.5 text-left text-sm font-semibold transition-colors ${cardStyle}`}
@@ -355,6 +575,32 @@ function StudyPage({ studyModule, onUpdate }: StudyPageProps) {
                   })}
                 </motion.div>
 
+                {!currentQuestion.options.length && (
+                  <div className="mt-5 space-y-3">
+                    <textarea
+                      aria-label="Your answer"
+                      placeholder="Type your answer"
+                      rows={4}
+                      maxLength={1500}
+                      disabled={pending || Boolean(lastResult)}
+                      value={writtenAnswer}
+                      onChange={(event) => { setWrittenAnswer(event.target.value); setSelfMarked(false); }}
+                      className="w-full rounded-2xl border border-module-line p-3 text-sm"
+                    />
+                    {!lastResult && writtenAnswer.trim() && (
+                      <details className="rounded-2xl bg-module-soft p-3 text-sm">
+                        <summary className="cursor-pointer font-bold">Compare with the model answer</summary>
+                        <p className="mt-2 whitespace-pre-wrap">{currentQuestion.modelAnswer}</p>
+                        <label className="mt-3 flex items-center gap-2 font-semibold">
+                          <input type="checkbox" checked={selfMarked} disabled={pending}
+                            onChange={(event) => setSelfMarked(event.target.checked)} />
+                          My answer is correct
+                        </label>
+                      </details>
+                    )}
+                  </div>
+                )}
+
                 {!lastResult && (
                   <div className="mt-6 border-t border-stone-100 pt-5">
                     <div className="mb-2.5 text-sm font-bold text-slate-500">How confident are you?</div>
@@ -364,7 +610,8 @@ function StudyPage({ studyModule, onUpdate }: StudyPageProps) {
                           key={c.key}
                           whileTap={{ scale: 0.95 }}
                           aria-pressed={confidence === c.key}
-                            onClick={() => setConfidence(c.key)}
+                            disabled={pending}
+                          onClick={() => setConfidence(c.key)}
                           className={`rounded-2xl border border-b-3 py-3 text-sm font-bold transition-colors active:border-b ${
                             confidence === c.key
                               ? 'border-module-strong bg-module text-white'
@@ -378,13 +625,14 @@ function StudyPage({ studyModule, onUpdate }: StudyPageProps) {
                     </div>
 
                     <button
-                      disabled={selectedOption === null || !confidence}
-                      onClick={handleSubmitAnswer}
+                      disabled={pending || !confidence || (currentQuestion.options.length ? selectedOption === null : !writtenAnswer.trim())}
+                      onClick={() => void handleSubmitAnswer()}
                       className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-module-strong bg-module py-3.5 text-sm font-bold text-white transition hover:bg-module-strong active:translate-y-0.5 active:border-b-0 disabled:cursor-not-allowed disabled:border-stone-300 disabled:bg-stone-200 disabled:text-stone-400"
                     >
-                      Check answer
+                      {pending ? 'Checking …' : 'Check answer'}
                       <ArrowRight className="h-4 w-4" />
                     </button>
+                    {saveError && <p role="alert" className="mt-3 text-sm font-semibold text-rose-700">{saveError}</p>}
                   </div>
                 )}
               </motion.div>
@@ -417,9 +665,15 @@ function StudyPage({ studyModule, onUpdate }: StudyPageProps) {
                 </div>
               </div>
               <div className="path-backdrop px-4 pt-10 sm:px-8">
-                <LearningPath topics={topics} recommendedId={recommendedTopic.id} now={now} onStart={startSession} />
+                {loadingLesson && <p role="status" className="mb-4 text-sm">Loading chapter …</p>}
+                {lessonError && <p role="alert" className="mb-4 text-sm text-rose-700">{lessonError}</p>}
+                {recommendedTopic ? (
+                  <LearningPath topics={topics} recommendedId={recommendedTopic.id} now={now}
+                    onStart={(topicId) => void startSession(topicId)} />
+                ) : <p className="pb-10 text-sm text-module-muted">Upload a PDF to create chapters for this course.</p>}
               </div>
             </div>
+            <CourseActivity studyModule={studyModule} retrying={retrying} onRetry={onRetry} />
           </motion.section>
         )}
       </AnimatePresence>
@@ -427,22 +681,92 @@ function StudyPage({ studyModule, onUpdate }: StudyPageProps) {
 
     {/* Feedback-Panel & Konfetti liegen außerhalb der animierten Container, damit position: fixed sauber greift */}
     <AnimatePresence>
-      {activeTopic && !sessionDone && lastResult && (
+      {activeTopic && !sessionDone && lastResult && lastFeedback && (
         <FeedbackSheet
           key={`sheet-${questionIndex}`}
           result={lastResult}
-          isCorrect={lastCorrect}
+          isCorrect={lastFeedback.correct}
           xpGain={xpGain}
-          explanation={activeTopic.questions[questionIndex].explanation}
+          explanation={lastFeedback.explanation}
           isLast={questionIndex + 1 >= activeTopic.questions.length}
-          onNext={handleNextQuestion}
+          pending={pending}
+          error={saveError}
+          onNext={() => void handleNextQuestion()}
         />
       )}
     </AnimatePresence>
     {activeTopic && !sessionDone && lastResult?.diagnosis === 'mastered' && (
-      <Confetti key={`confetti-${activeTopicId}-${questionIndex}`} count={26} originY="62%" />
+      <Confetti key={`confetti-${activeTopic.id}-${questionIndex}`} count={26} originY="62%" />
     )}
 
+    </>
+  );
+}
+
+const uploadStatus = { queued: 'Queued', processing: 'Processing', ready: 'Ready', failed: 'Failed' };
+const scoreDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
+function CourseActivity({ studyModule, retrying, onRetry }: Pick<StudyPageProps, 'studyModule' | 'retrying' | 'onRetry'>) {
+  const uploads = studyModule.uploads.filter((upload) => upload.uploadId !== 'demo');
+  const { attempts, topics } = studyModule;
+  const titles = new Map(topics.map((topic) => [topic.id, topic.title]));
+  const byChapter = new Map<string, Attempt[]>();
+  for (const attempt of attempts) {
+    const id = `${attempt.uploadId}/${attempt.unitId}`;
+    const history = byChapter.get(id) ?? [];
+    history.push(attempt);
+    byChapter.set(id, history);
+  }
+  return (
+    <>
+      {uploads.length > 0 && (
+        <section aria-label="Uploaded material" className="mt-5 rounded-3xl border border-module-line bg-module-panel p-5">
+          <h2 className="font-extrabold text-module-ink">Uploaded material</h2>
+          <ul className="mt-2 divide-y divide-module-line">
+            {uploads.map((upload) => (
+              <li key={upload.uploadId} className="py-2 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="break-all font-semibold">{upload.filename}</span>
+                  <span role={isPending(upload) ? 'status' : undefined} className="text-module-muted">{uploadStatus[upload.status]}</span>
+                </div>
+                {upload.status === 'failed' && (
+                  <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-rose-700">{upload.error}</p>
+                    <button type="button" disabled={retrying === upload.uploadId} onClick={() => onRetry(upload.uploadId)}
+                      className="font-bold text-module underline disabled:opacity-50">Retry processing</button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {attempts.length > 0 && (
+        <details className="mt-5 rounded-3xl border border-module-line bg-module-panel p-5 text-sm">
+          <summary className="cursor-pointer font-extrabold text-module-ink">Score history</summary>
+          <div className="mt-2 divide-y divide-module-line">
+            {[...byChapter].map(([id, history]) => {
+              const [latest] = history;
+              const best = history.reduce((high, attempt) =>
+                attempt.earned * high.possible > high.earned * attempt.possible ? attempt : high);
+              return (
+                <section key={id} className="py-3">
+                  <h3 className="font-bold">{titles.get(id) ?? latest.unitId}</h3>
+                  <p className="text-module-muted">Latest {latest.earned}/{latest.possible} · Best {best.earned}/{best.possible}</p>
+                  <ul className="mt-1">
+                    {history.map((attempt) => (
+                      <li key={attempt.attemptId} className="flex justify-between gap-2 py-1">
+                        <time dateTime={attempt.completedAt}>{scoreDate.format(new Date(attempt.completedAt))}</time>
+                        <span>{attempt.earned}/{attempt.possible}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              );
+            })}
+          </div>
+        </details>
+      )}
     </>
   );
 }

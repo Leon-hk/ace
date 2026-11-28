@@ -2,11 +2,9 @@ export type Confidence = 'guess' | 'unsure' | 'sure';
 
 export interface Question {
   id: string;
-  type: string;
   prompt: string;
   options: string[];
-  correctIndex: number;
-  explanation: string;
+  modelAnswer?: string;
 }
 
 export interface Topic {
@@ -19,11 +17,7 @@ export interface Topic {
   reps: number;
   questions: Question[];
   learnedQuestionIds?: string[];
-}
-
-export interface CourseData {
-  courseTitle: string;
-  topics: Topic[];
+  questionCount?: number;
 }
 
 export interface HlrUpdateResult {
@@ -33,14 +27,9 @@ export interface HlrUpdateResult {
   diagnosis: 'mastered' | 'lucky_guess' | 'critical_gap' | 'needs_review';
 }
 
-// Normalisiert Demo-Timestamps relativ zu "jetzt", damit der Startzustand lebendig aussieht
-export function initializeDemoTopics(topics: Topic[]): Topic[] {
-  const now = Date.now();
-  const hoursAgoPresets = [3, 10, 14, 11];
-  return topics.map((t, idx) => ({
-    ...t,
-    lastPracticed: now - (hoursAgoPresets[idx] ?? 8) * 3600 * 1000,
-  }));
+export function reviewXp(correct: boolean, confidence: Confidence) {
+  if (!correct) return 5;
+  return confidence === 'sure' ? 35 : 20;
 }
 
 // Duolingo Half-Life Regression: p = 2^(-delta_t / h)

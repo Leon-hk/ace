@@ -1,0 +1,350 @@
+import re
+from datetime import datetime, timezone
+from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from typing import Annotated, Literal
+from uuid import UUID, uuid4
+
+from botocore.exceptions import ClientError
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.concurrency import run_in_threadpool
+from pydantic import BaseModel, Field, StringConstraints
+
+from .study_auth import user_session
+from .study_store import StudyStore, key, s3_storage
+from .upload_worker import enqueue, unit_metadata, unit_metadata_prefix, unit_prefix, upload_key
+
+router = APIRouter(prefix="/api/courses")
+Store = Annotated[StudyStore, Depends(StudyStore)]
+Session = Annotated[dict, Depends(user_session)]
+Answer = Annotated[str, StringConstraints(max_length=1500)]
+QuestionId = Annotated[str, StringConstraints(max_length=100)]
+Confidence = Literal["guess", "unsure", "sure"]
+
+
+class CourseInput(BaseModel):
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+
+
+class AttemptInput(BaseModel):
+    attemptId: UUID
+    answers: dict[QuestionId, Answer] = Field(min_length=1, max_length=100)
+    selfMarked: set[QuestionId] = Field(default_factory=set, max_length=100)
+    confidence: dict[QuestionId, Confidence] = Field(default_factory=dict, max_length=100)
+
+
+class QuestionCheck(BaseModel):
+    questionId: QuestionId
+    answer: Answer
+    selfMarked: bool = False
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def course_record(store, user_id, course_id):
+    if course_id == "gbs":
+        return {"courseId": "gbs", "title": "Grundlagen Betriebssysteme und Systemsoftware"}
+    course = store.get(user_id, f"COURSE#{course_id}")
+    if not course:
+        raise HTTPException(404, "Dieser Kurs wurde nicht gefunden.")
+    return course_summary(course)
+
+
+def course_summary(course):
+    return {name: course[name] for name in ("courseId", "title")}
+
+
+def gbs_curriculum(store):
+    row = store.get("gbs", "curriculum")
+    if row is None:
+        raise HTTPException(404, "Der GBS-Lernstoff wurde nicht gefunden.")
+    curriculum = row.get("curriculum")
+    if not isinstance(curriculum, dict):
+        raise HTTPException(502, "Der gespeicherte Lernstoff hat ein ungültiges Format.")
+    return curriculum
+
+
+def upload_summary(upload):
+    fields = ("uploadId", "filename", "status", "error", "createdAt", "totalSlides", "units")
+    return {name: upload[name] for name in fields if name in upload}
+
+
+def attempt_summary(attempt):
+    return {
+        name: attempt[name]
+        for name in ("attemptId", "uploadId", "unitId", "earned", "possible", "completedAt", "reviews")
+        if name in attempt
+    }
+
+
+def read_unit(store, user_id, course_id, upload_id, unit_id):
+    if course_id == "gbs" and upload_id == "demo":
+        for unit in gbs_curriculum(store)["units"]:
+            if unit["unit_id"] == unit_id:
+                return unit
+    else:
+        upload = store.get(user_id, upload_key(course_id, upload_id))
+        if upload and upload["status"] == "ready":
+            row = store.get(user_id, unit_prefix(course_id, upload_id) + unit_id)
+            if row:
+                return row["unit"]
+    raise HTTPException(404, "Diese Lerneinheit wurde nicht gefunden.")
+
+
+def correct_option(question):
+    options = question["options"]
+    expected = " ".join(question["correct_answer"].split()).casefold()
+    for index, option in enumerate(options):
+        if " ".join(option.split()).casefold() == expected:
+            return index
+    if re.fullmatch(r"[a-z][.)]?", expected):
+        index = ord(expected[0]) - ord("a")
+        if index < len(options):
+            return index
+    return None
+
+
+def quiz_questions(unit):
+    for question in unit["questions"]:
+        index = correct_option(question) if question["options"] else None
+        if index is not None or not question["options"]:
+            yield question, index
+
+
+def grade_question(question, index, answer, self_marked):
+    if index is None:
+        correct = self_marked and bool(answer.strip())
+        solution = question["correct_answer"]
+    else:
+        options = question["options"]
+        if self_marked or (answer and answer not in {str(i) for i in range(len(options))}):
+            raise HTTPException(422, "Bitte wähle eine gültige Antwort aus.")
+        correct = answer == str(index)
+        solution = options[index]
+    return {"correct": correct, "answer": solution, "explanation": question["explanation"]}
+
+
+@router.get("")
+def list_courses(store: Store, session: Session):
+    return [
+        course_record(store, session["accountId"], "gbs"),
+        *(course_summary(course) for course in store.query(session["accountId"], "COURSE#")),
+    ]
+
+
+@router.post("", status_code=201)
+def create_course(body: CourseInput, store: Store, session: Session):
+    course_id = str(uuid4())
+    course = {
+        **key(session["accountId"], f"COURSE#{course_id}"),
+        "courseId": course_id,
+        "title": body.title,
+    }
+    store.put(course)
+    return course_summary(course)
+
+
+@router.get("/{course_id}")
+def course_detail(course_id: str, store: Store, session: Session):
+    user_id = session["accountId"]
+    course = course_record(store, user_id, course_id)
+    uploads = []
+    for upload in store.query(user_id, f"UPLOAD#{course_id}#"):
+        summary = upload_summary(upload)
+        if upload["status"] == "ready" and "units" not in summary:
+            prefix = unit_metadata_prefix(course_id, upload["uploadId"])
+            summary["units"] = sorted(
+                (entry["summary"] for entry in store.query(user_id, prefix)),
+                key=lambda unit: int(unit["slideRange"].split("-", 1)[0]),
+            )
+        uploads.append(summary)
+    uploads.sort(key=lambda upload: upload["createdAt"], reverse=True)
+    if course_id == "gbs":
+        demo = gbs_curriculum(store)
+        uploads.append({
+            "uploadId": "demo",
+            "filename": "GBS-Lernstoff",
+            "status": "ready",
+            "totalSlides": demo["total_slides"],
+            "units": [unit_metadata(unit) for unit in demo["units"]],
+        })
+    attempts = [
+        attempt_summary(attempt)
+        for attempt in store.query(user_id, f"ATTEMPT#{course_id}#")
+    ]
+    attempts.sort(key=lambda attempt: attempt["completedAt"], reverse=True)
+    return {**course, "uploads": uploads, "attempts": attempts}
+
+
+def persist_upload(store, user_id, course_id, upload_id, filename, path, checksum, wake):
+    record_key = upload_key(course_id, upload_id)
+
+    def existing_upload():
+        existing = store.get(user_id, record_key)
+        if existing and existing["checksum"] != checksum:
+            raise HTTPException(409, "Diese Upload-ID gehört bereits zu einer anderen Datei.")
+        return existing
+
+    existing = existing_upload()
+    if existing:
+        return upload_summary(existing)
+
+    s3, bucket = s3_storage()
+    object_key = f"uploads/{user_id}/{course_id}/{upload_id}/{checksum}.pdf"
+    s3.upload_file(str(path), bucket, object_key, ExtraArgs={"ContentType": "application/pdf"})
+
+    upload = {
+        **key(user_id, record_key),
+        "courseId": course_id,
+        "uploadId": upload_id,
+        "filename": filename,
+        "objectKey": object_key,
+        "checksum": checksum,
+        "createdAt": now(),
+        "status": "queued",
+    }
+    try:
+        enqueue(store, upload)
+    except ClientError as error:
+        if error.response["Error"]["Code"] != "TransactionCanceledException":
+            raise
+        existing = existing_upload()
+        if not existing:
+            raise
+        upload = existing
+    wake.set()
+    return upload_summary(upload)
+
+
+@router.put("/{course_id}/uploads/{upload_id}", status_code=202)
+async def upload_pdf(
+    course_id: str, upload_id: UUID, request: Request, store: Store, session: Session,
+    filename: Annotated[str, Query(min_length=1, max_length=255)],
+):
+    user_id = session["accountId"]
+    await run_in_threadpool(course_record, store, user_id, course_id)
+    signature = b"%PDF-"
+    header = bytearray()
+    checksum = sha256()
+    with TemporaryDirectory(prefix="ace-receive-") as directory:
+        path = Path(directory) / "slides.pdf"
+        with path.open("wb") as file:
+            async for chunk in request.stream():
+                if len(header) < len(signature):
+                    header.extend(chunk[:len(signature) - len(header)])
+                    if not signature.startswith(header):
+                        raise HTTPException(415, "Bitte wähle eine PDF-Datei aus.")
+                if chunk:
+                    checksum.update(chunk)
+                    await run_in_threadpool(file.write, chunk)
+        if header != signature:
+            raise HTTPException(415, "Bitte wähle eine PDF-Datei aus.")
+
+        return await run_in_threadpool(
+            persist_upload, store, user_id, course_id, str(upload_id),
+            filename, path, checksum.hexdigest(), request.app.state.wake_uploads,
+        )
+
+
+@router.post("/{course_id}/uploads/{upload_id}/retry", status_code=202)
+def retry_upload(course_id: str, upload_id: UUID, request: Request, store: Store, session: Session):
+    user_id = session["accountId"]
+    record_key = upload_key(course_id, str(upload_id))
+    upload = store.get(user_id, record_key)
+    if not upload:
+        raise HTTPException(404, "Dieser Upload wurde nicht gefunden.")
+    if upload["status"] == "failed":
+        try:
+            enqueue(store, upload, retry=True)
+        except ClientError as error:
+            if error.response["Error"]["Code"] != "TransactionCanceledException":
+                raise
+            refreshed = store.get(user_id, record_key)
+            if not refreshed or refreshed["status"] == "failed":
+                raise
+        request.app.state.wake_uploads.set()
+        upload = store.get(user_id, record_key)
+    return upload_summary(upload)
+
+
+@router.get("/{course_id}/units/{upload_id}/{unit_id}")
+def get_unit(course_id: str, upload_id: str, unit_id: str, store: Store, session: Session):
+    unit = read_unit(store, session["accountId"], course_id, upload_id, unit_id)
+    questions = []
+    for question, index in quiz_questions(unit):
+        preview = {name: question[name] for name in ("id", "question", "options")}
+        if index is None:
+            preview["modelAnswer"] = question["correct_answer"]
+        questions.append(preview)
+    return {**unit_metadata(unit), "questionCount": len(questions), "summary": unit["compact_summary"], "questions": questions}
+
+
+@router.post("/{course_id}/units/{upload_id}/{unit_id}/check")
+def check_question(
+    course_id: str, upload_id: str, unit_id: str, body: QuestionCheck,
+    store: Store, session: Session,
+):
+    unit = read_unit(store, session["accountId"], course_id, upload_id, unit_id)
+    for question, index in quiz_questions(unit):
+        if question["id"] == body.questionId:
+            if not body.answer.strip():
+                raise HTTPException(422, "Bitte beantworte die Frage.")
+            return {**grade_question(question, index, body.answer, body.selfMarked), "correctIndex": index}
+    raise HTTPException(404, "Diese Frage wurde nicht gefunden.")
+
+
+@router.post("/{course_id}/units/{upload_id}/{unit_id}/attempts", status_code=201)
+def save_attempt(
+    course_id: str, upload_id: str, unit_id: str, body: AttemptInput,
+    store: Store, session: Session,
+):
+    if sum(len(answer.encode()) for answer in body.answers.values()) > 250 * 1024:
+        raise HTTPException(413, "Die Antworten sind zusammen zu lang.")
+    user_id = session["accountId"]
+    unit = read_unit(store, user_id, course_id, upload_id, unit_id)
+    questions = {q["id"]: (q, index) for q, index in quiz_questions(unit)}
+    if (
+        not body.answers.keys() <= questions.keys()
+        or not (body.selfMarked | body.confidence.keys()) <= body.answers.keys()
+    ):
+        raise HTTPException(422, "Der Versuch enthält eine unbekannte Frage.")
+
+    earned = 0
+    feedback = {}
+    reviews = []
+    for question_id, (question, index) in questions.items():
+        grade = grade_question(question, index, body.answers.get(question_id, ""), question_id in body.selfMarked)
+        earned += int(grade["correct"])
+        feedback[question_id] = grade
+        if question_id in body.confidence:
+            reviews.append({"questionId": question_id, "correct": grade["correct"], "confidence": body.confidence[question_id]})
+
+    attempt_id = str(body.attemptId)
+    record_key = f"ATTEMPT#{course_id}#{attempt_id}"
+    attempt = {
+        **key(user_id, record_key),
+        "attemptId": attempt_id,
+        "uploadId": upload_id,
+        "unitId": unit_id,
+        "earned": earned,
+        "possible": len(questions),
+        "completedAt": now(),
+        "answers": body.answers,
+        "selfMarked": sorted(body.selfMarked),
+        "reviews": reviews,
+    }
+    try:
+        store.put(attempt)
+    except ClientError as error:
+        if error.response["Error"]["Code"] != "ConditionalCheckFailedException":
+            raise
+        existing = store.get(user_id, record_key)
+        if not existing or any(
+            existing[name] != attempt[name] for name in ("uploadId", "unitId", "answers", "selfMarked")
+        ) or existing.get("reviews", []) != reviews:
+            raise HTTPException(409, "Diese Versuchs-ID wurde bereits verwendet.") from error
+        attempt = existing
+    return {**attempt_summary(attempt), "feedback": feedback}

@@ -1,5 +1,6 @@
 import { ArrowRight, Layers } from 'lucide-react';
 import { demoModuleId, moduleHref, type StudyModule } from '../lib/modules';
+import { isPending } from '../lib/studyApi';
 
 export function ModuleLibrary({ modules }: { modules: StudyModule[] }) {
   return (
@@ -19,9 +20,12 @@ export function ModuleLibrary({ modules }: { modules: StudyModule[] }) {
               <Layers aria-hidden="true" size={22} />
             </span>
             <span className="min-w-0 flex-1">
-              {module.id === demoModuleId && <span className="mb-1 block text-xs font-bold text-module">GBS · Demo module</span>}
+              {module.id === demoModuleId && <span className="mb-1 block text-xs font-bold text-module">GBS · Shared course</span>}
               <span className="block break-words text-lg font-extrabold leading-tight">{module.courseTitle}</span>
-              <span className="mt-2 block text-sm text-module-muted">{module.topics.length} {module.topics.length === 1 ? 'chapter' : 'chapters'}</span>
+              <span className="mt-2 block text-sm text-module-muted">
+                {module.topics.length} {module.topics.length === 1 ? 'chapter' : 'chapters'}
+                {module.uploads.some(isPending) && ' · Processing PDF'}
+              </span>
             </span>
             <ArrowRight aria-hidden="true" size={19} className="mt-2 shrink-0 text-module" />
           </a>

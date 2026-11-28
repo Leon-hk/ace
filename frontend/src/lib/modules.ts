@@ -1,49 +1,85 @@
-import rawDemo from '../data/demo.json';
-import { initializeDemoTopics, type CourseData } from './hlr';
+import { reviewXp, updateTopicHlr, type Topic } from './hlr';
+import type { Attempt, Course, CourseDetail, Upload } from './studyApi';
 
-export const demoModuleId = 'operating-systems';
-const storageKey = 'ace.modules.v1';
+export const demoModuleId = 'gbs';
+const moduleColors = ['iris', 'ocean', 'plum', 'rust'] as const;
 
-export const moduleColors = ['iris', 'ocean', 'plum', 'rust'] as const;
-type ModuleColor = (typeof moduleColors)[number];
+export interface StudyTopic extends Topic {
+  unitId: string;
+  uploadId: string;
+}
 
-export interface StudyModule extends CourseData {
+export interface StudyModule {
   id: string;
-  color: ModuleColor;
+  courseTitle: string;
+  topics: StudyTopic[];
+  color: (typeof moduleColors)[number];
+  uploads: Upload[];
+  attempts: Attempt[];
   xp: number;
   streak: number;
 }
 
-export function createDemoModule(): StudyModule {
-  return {
-    ...rawDemo,
-    id: demoModuleId,
-    color: 'iris',
-    topics: initializeDemoTopics(rawDemo.topics),
-    xp: 140,
-    streak: 4,
-  };
+function topicId(uploadId: string, unitId: string) {
+  return `${uploadId}/${unitId}`;
 }
 
-export function readModules(): StudyModule[] {
-  try {
-    const saved = localStorage.getItem(storageKey);
-    if (saved) {
-      const modules: StudyModule[] = JSON.parse(saved);
-      if (Array.isArray(modules) && modules.some((module) => module.id === demoModuleId)) return modules;
+export function createModule(course: Course, index: number, detail?: CourseDetail): StudyModule {
+  const uploads = detail?.uploads ?? [];
+  const attempts = detail?.attempts ?? [];
+  const topics = uploads.flatMap((upload) =>
+    (upload.units ?? []).map((unit): StudyTopic => {
+      const [first, last] = unit.slideRange.split('-').map(Number);
+      const slides = Math.max(1, (last || first || 1) - (first || 1) + 1);
+      return {
+        id: topicId(upload.uploadId, unit.unitId),
+        unitId: unit.unitId,
+        uploadId: upload.uploadId,
+        title: unit.title,
+        examWeight: slides,
+        slideShare: slides,
+        halfLifeHours: 24,
+        lastPracticed: 0,
+        reps: 0,
+        questions: [],
+        questionCount: unit.questionCount,
+      };
+    }),
+  );
+
+  const slides = topics.reduce((sum, topic) => sum + topic.slideShare, 0) || 1;
+  const byId = new Map(topics.map((topic) => [topic.id, {
+    ...topic, examWeight: topic.examWeight / slides, slideShare: topic.slideShare / slides,
+  }]));
+  let xp = 0;
+  let streak = 0;
+  for (const attempt of [...attempts].reverse()) {
+    const id = topicId(attempt.uploadId, attempt.unitId);
+    const topic = byId.get(id);
+    if (!topic) continue;
+    const when = Date.parse(attempt.completedAt);
+    const learned = new Set(topic.learnedQuestionIds);
+    let progress = topic;
+    for (const review of attempt.reviews ?? []) {
+      if (review.correct) learned.add(review.questionId);
+      const { updatedTopic } = updateTopicHlr(progress, review.correct, review.confidence, when);
+      progress = { ...progress, ...updatedTopic };
+      xp += reviewXp(review.correct, review.confidence);
+      streak += Number(review.correct);
     }
-  } catch {
-    // The module library still works when storage is unavailable.
+    byId.set(id, { ...progress, learnedQuestionIds: [...learned], questionCount: attempt.possible });
   }
-  return [createDemoModule()];
-}
 
-export function saveModules(modules: StudyModule[]) {
-  try {
-    localStorage.setItem(storageKey, JSON.stringify(modules));
-  } catch {
-    // Keep the current session usable even if the browser cannot save it.
-  }
+  return {
+    id: course.courseId,
+    courseTitle: course.title,
+    topics: [...byId.values()],
+    color: moduleColors[index % moduleColors.length],
+    uploads,
+    attempts,
+    xp,
+    streak,
+  };
 }
 
 export function moduleHref(id: string) {
@@ -51,5 +87,6 @@ export function moduleHref(id: string) {
 }
 
 export function readModuleId() {
-  return /^#\/modules\/([a-z0-9-]+)\/?$/.exec(window.location.hash)?.[1] ?? null;
+  const id = /^#\/modules\/([a-z0-9-]+)\/?$/.exec(window.location.hash)?.[1] ?? null;
+  return id === 'operating-systems' ? demoModuleId : id;
 }

@@ -8,6 +8,8 @@ interface FeedbackSheetProps {
   xpGain: number;
   explanation: string;
   isLast: boolean;
+  pending: boolean;
+  error: string;
   onNext: () => void;
 }
 
@@ -44,6 +46,8 @@ export function FeedbackSheet({
   xpGain,
   explanation,
   isLast,
+  pending,
+  error,
   onNext,
 }: FeedbackSheetProps) {
   const theme = THEMES[result.diagnosis];
@@ -88,11 +92,13 @@ export function FeedbackSheet({
           </div>
         </div>
 
+        {error && <p role="alert" className="mt-3 text-sm font-semibold">{error}</p>}
         <button
           onClick={onNext}
-          className={`mt-5 flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 py-3.5 text-sm font-bold text-white transition active:translate-y-0.5 active:border-b-0 ${theme.button}`}
+          disabled={pending}
+          className={`mt-5 flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 py-3.5 text-sm font-bold text-white transition active:translate-y-0.5 active:border-b-0 disabled:opacity-50 ${theme.button}`}
         >
-          {isLast ? 'Finish lesson' : 'Continue'}
+          {pending ? 'Saving score …' : isLast ? 'Finish lesson' : 'Continue'}
           <ArrowRight className="h-4 w-4" />
         </button>
       </div>

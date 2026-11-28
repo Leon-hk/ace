@@ -1,22 +1,31 @@
 import io
 import json
+import os
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import nullcontext
 from pathlib import Path
+from threading import Lock
 
 import boto3
 from botocore.config import Config
 from botocore.exceptions import ClientError, ConnectionClosedError, ReadTimeoutError
 from dotenv import load_dotenv
 from pypdf import PdfReader, PdfWriter
+from pypdf.errors import PdfReadError
 
-# Load AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_DEFAULT_REGION from .env
-load_dotenv(override=True)
+# Allow shell credentials to take precedence over local development settings.
+load_dotenv(Path(__file__).with_name(".env"))
 
-AWS_REGION = "eu-central-1"
+AWS_REGION = os.getenv("AWS_REGION", "eu-central-1")
 STAGE1_MODEL_ID = "eu.amazon.nova-lite-v1:0"
 STAGE2_MODEL_ID = "eu.amazon.nova-pro-v1:0"
+
+OUTLINE_PAGES_PER_REQUEST = 120
+UNIT_PAGES_PER_REQUEST = 75
+TARGET_PDF_SLICE_BYTES = 4_500_000
+MAX_NOVA_PDF_BYTES = 25_000_000
 
 bedrock_config = Config(
     connect_timeout=15,
@@ -154,7 +163,24 @@ QUESTION_BATCH_TOOL = {
 }
 
 
-def slice_pdf_pages(reader: PdfReader, start_page: int, end_page: int) -> bytes:
+class PdfSliceTooLarge(Exception):
+    pass
+
+
+class BoundedPdfBuffer(io.BytesIO):
+    def __init__(self, byte_limit: int):
+        super().__init__()
+        self.byte_limit = byte_limit
+
+    def write(self, data):
+        if self.tell() + len(data) > self.byte_limit:
+            raise PdfSliceTooLarge
+        return super().write(data)
+
+
+def slice_pdf_pages(
+    reader: PdfReader, start_page: int, end_page: int, *, byte_limit: int = MAX_NOVA_PDF_BYTES,
+) -> bytes:
     """Extracts an inclusive 1-based page range into an in-memory PDF."""
     writer = PdfWriter()
     total = len(reader.pages)
@@ -162,9 +188,9 @@ def slice_pdf_pages(reader: PdfReader, start_page: int, end_page: int) -> bytes:
     end_idx = min(total, end_page)
     for idx in range(start_idx, end_idx):
         writer.add_page(reader.pages[idx])
-    buf = io.BytesIO()
-    writer.write(buf)
-    return buf.getvalue()
+    with BoundedPdfBuffer(byte_limit) as buf:
+        writer.write(buf)
+        return buf.getvalue()
 
 
 def invoke_bedrock_tool(
@@ -260,65 +286,103 @@ def merge_small_topics(topics: list[dict], min_pages: int = 25) -> list[dict]:
     return merged
 
 
-def extract_outline_from_text(
-    reader: PdfReader,
-    target_total_units: int = 11,
-    min_pages_per_unit: int = 25,
-) -> dict:
-    """
-    Stage 1: Extracts slide text and sends the entire deck in one lightweight
-    request (< 200 KB) to Nova Lite—avoiding upload timeouts and capturing global
-    chapter boundaries across all slides.
-    """
-    total_pages = len(reader.pages)
+def outline_section(reader, first_page, last_page, target_units, min_pages):
     slides_text = []
-    for idx, page in enumerate(reader.pages, start=1):
-        txt = (page.extract_text() or "").strip()
-        slides_text.append(f"=== SLIDE {idx} ===\n{txt[:800]}")
-
+    for page_number in range(first_page, last_page + 1):
+        text = (reader.pages[page_number - 1].extract_text() or "").strip()
+        slides_text.append(f"=== SLIDE {page_number} ===\n{text[:800]}")
     full_text = "\n\n".join(slides_text)
-
     prompt = (
-        f"Below is the extracted text of a {total_pages}-page lecture slide deck.\n"
-        f"Group the entire deck continuously from slide 1 to {total_pages} into ONLY "
-        f"~{target_total_units} MAJOR chapter-level study units (roughly 35–75 slides per unit).\n"
-        "CRITICAL GRANULARITY RULES:\n"
-        "- Do NOT create separate units for sub-sections, definitions ('Begriffe'), "
-        "goals ('Ziele'), questions ('Fragen'), or homework slides ('Hausaufgaben').\n"
-        "- Absorb all intro, summary, and exercise slides into their surrounding major chapter unit, "
-        "and list the finer concepts inside the 'subtopics' array instead.\n"
-        "- Every unit MUST span at least 25 slides unless a full chapter is shorter.\n"
+        f"These are slides {first_page} through {last_page} of a lecture deck. "
+        f"Group this section into roughly {target_units} major chapter-level study units. "
+        "Keep the slide numbers exactly as printed and cover the entire supplied range. "
+        "Keep introductions, definitions, homework, and exercises inside their surrounding chapter. "
+        f"Each unit should span at least {min_pages} slides unless the section is shorter. "
         "Call export_topic_outline with the result.\n\n"
         f"{full_text}"
     )
-
-    outline = invoke_bedrock_tool(
+    return invoke_bedrock_tool(
         model_id=STAGE1_MODEL_ID,
         prompt=prompt,
         tool_spec=OUTLINE_TOOL,
         tool_name="export_topic_outline",
-        pdf_bytes=None,
     )
 
-    raw_topics = []
-    for topic in outline.get("topics", []):
-        raw_start = max(1, min(total_pages, int(topic["start_page"])))
-        raw_end = max(raw_start, min(total_pages, int(topic["end_page"])))
-        raw_topics.append(
+
+def extract_outline_from_text(reader, target_total_units=11, min_pages_per_unit=25):
+    """Build an outline from bounded requests, preserving the original slide numbers."""
+    page_count = len(reader.pages)
+    course_title = None
+    topics = []
+    for first in range(1, page_count + 1, OUTLINE_PAGES_PER_REQUEST):
+        last = min(page_count, first + OUTLINE_PAGES_PER_REQUEST - 1)
+        target = min(target_total_units, max(1, (last - first + 45) // 45))
+        section = outline_section(reader, first, last, target, min_pages_per_unit)
+        course_title = course_title or section.get("course_title")
+        boundaries = {}
+        for topic in section.get("topics", []):
+            start = max(first, min(last, int(topic["start_page"])))
+            boundaries.setdefault(start, topic)
+
+        ordered = sorted(boundaries)
+        if ordered:
+            boundaries[first] = boundaries.pop(ordered[0])
+            ordered[0] = first
+        else:
+            ordered = [first]
+            boundaries[first] = {"topic_name": f"Folien {first}–{last}"}
+
+        section_topics = [
             {
                 "unit_id": "tmp",
-                "topic_name": topic["topic_name"],
-                "start_page": raw_start,
-                "end_page": raw_end,
-                "subtopics": topic.get("subtopics", []),
+                "topic_name": boundaries[start]["topic_name"],
+                "start_page": start,
+                "end_page": ordered[index + 1] - 1 if index + 1 < len(ordered) else last,
+                "subtopics": boundaries[start].get("subtopics", []),
             }
-        )
+            for index, start in enumerate(ordered)
+        ]
+        topics.extend(merge_small_topics(section_topics, min_pages=min_pages_per_unit))
 
-    topics = merge_small_topics(raw_topics, min_pages=min_pages_per_unit)
-    return {
-        "course_title": outline.get("course_title", "Course Curriculum"),
-        "topics": topics,
-    }
+    for index, topic in enumerate(topics, start=1):
+        topic["unit_id"] = f"unit_{index:02d}"
+    return {"course_title": course_title or "Course Curriculum", "topics": topics}
+
+
+def pdf_slice_ranges(reader, first, last):
+    if first < last:
+        try:
+            slice_pdf_pages(reader, first, last, byte_limit=TARGET_PDF_SLICE_BYTES)
+        except PdfSliceTooLarge:
+            middle = (first + last) // 2
+            yield from pdf_slice_ranges(reader, first, middle)
+            yield from pdf_slice_ranges(reader, middle + 1, last)
+            return
+    yield first, last
+
+
+def prepare_chapter_topics(reader, topics):
+    """Split large chapters before saving the outline so unit IDs survive retries."""
+    prepared = []
+    for topic in topics:
+        last = int(topic["end_page"])
+        ranges = [
+            pages
+            for first in range(int(topic["start_page"]), last + 1, UNIT_PAGES_PER_REQUEST)
+            for pages in pdf_slice_ranges(reader, first, min(last, first + UNIT_PAGES_PER_REQUEST - 1))
+        ]
+        for index, (first, last) in enumerate(ranges, start=1):
+            title = topic["topic_name"]
+            if len(ranges) > 1:
+                title = f"{title} – Teil {index}"
+            prepared.append({
+                **topic,
+                "unit_id": f"unit_{len(prepared) + 1:02d}",
+                "topic_name": title,
+                "start_page": first,
+                "end_page": last,
+            })
+    return prepared
 
 
 def generate_large_unit_worker(
@@ -326,13 +390,26 @@ def generate_large_unit_worker(
     topic: dict,
     batches: int = 3,
     per_batch: int = 16,
+    reader_lock=None,
 ) -> dict:
     """
     Stage 2 Worker: Runs 1 summary request + 3 parallel question-batch requests
     for a single chapter PDF slice (~45–48 unique subtopic-tagged questions total),
     staying well under Nova Pro's 10,000-token output cap per request.
     """
-    sliced_bytes = slice_pdf_pages(reader, topic["start_page"], topic["end_page"])
+    first, last = int(topic["start_page"]), int(topic["end_page"])
+    text_context = ""
+    with reader_lock if reader_lock is not None else nullcontext():
+        try:
+            sliced_bytes = slice_pdf_pages(reader, first, last)
+        except PdfSliceTooLarge:
+            sliced_bytes = None
+            slides = [(reader.pages[page - 1].extract_text() or "").strip()[:1200] for page in range(first, last + 1)]
+            if not any(slides):
+                raise PdfReadError("An oversized PDF slice has no extractable text.")
+            text_context = "\n\nSource slide text:\n" + "\n".join(
+                f"Slide {page}: {text}" for page, text in enumerate(slides, start=first)
+            )
     subtopics = topic.get("subtopics") or [topic["topic_name"]]
     subtopics_str = ", ".join(subtopics[:25])
 
@@ -352,7 +429,7 @@ def generate_large_unit_worker(
         )
         res = invoke_bedrock_tool(
             model_id=STAGE2_MODEL_ID,
-            prompt=prompt,
+            prompt=prompt + text_context,
             tool_spec=SUMMARY_TOOL,
             tool_name="export_unit_summary",
             pdf_bytes=sliced_bytes,
@@ -375,7 +452,7 @@ def generate_large_unit_worker(
         )
         res = invoke_bedrock_tool(
             model_id=STAGE2_MODEL_ID,
-            prompt=prompt,
+            prompt=prompt + text_context,
             tool_spec=QUESTION_BATCH_TOOL,
             tool_name="export_question_batch",
             pdf_bytes=sliced_bytes,
@@ -418,56 +495,68 @@ def build_curriculum_two_stage(
     unit_workers: int = 2,
     batches_per_unit: int = 3,
     questions_per_batch: int = 16,
+    *,
+    outline: dict | None = None,
+    completed_units: dict | None = None,
+    save_outline=None,
+    save_unit=None,
 ) -> dict:
-    with open(pdf_path, "rb") as f:
-        full_pdf_bytes = f.read()
+    with open(pdf_path, "rb") as file:
+        reader = PdfReader(file)
+        if reader.is_encrypted or len(reader.pages) == 0:
+            raise PdfReadError("The PDF is encrypted or contains no pages.")
+        print(f"Loaded '{pdf_path}' ({len(reader.pages)} pages).")
 
-    reader = PdfReader(io.BytesIO(full_pdf_bytes))
-    print(f"Loaded '{pdf_path}' ({len(reader.pages)} pages).")
+        print("Stage 1: Extracting chapter-level topic outline with Nova Lite...")
+        if outline is None:
+            outline = extract_outline_from_text(reader, target_total_units=11, min_pages_per_unit=25)
+            outline["topics"] = prepare_chapter_topics(reader, outline["topics"])
+            if save_outline is not None:
+                save_outline(outline)
+        topics = outline["topics"]
+        if not topics:
+            raise ValueError("No study units could be extracted from this PDF.")
+        print(f"Stage 1 complete: identified {len(topics)} major study units:")
+        for t in topics:
+            print(f"  - {t['unit_id']}: {t['topic_name']} (slides {t['start_page']}-{t['end_page']})")
 
-    print("Stage 1: Extracting chapter-level topic outline with Nova Lite...")
-    outline = extract_outline_from_text(
-        reader,
-        target_total_units=11,
-        min_pages_per_unit=25,
-    )
-    topics = outline["topics"]
-    print(f"Stage 1 complete: identified {len(topics)} major study units:")
-    for t in topics:
-        print(f"  - {t['unit_id']}: {t['topic_name']} (slides {t['start_page']}-{t['end_page']})")
+        print(
+            f"\nStage 2: Generating summaries + ~{batches_per_unit * questions_per_batch} questions/unit "
+            f"(unit_workers={unit_workers}) with Nova Pro..."
+        )
+        units_by_id = dict(completed_units or {})
+        reader_lock = Lock()
+        with ThreadPoolExecutor(max_workers=unit_workers) as executor:
+            futures = {
+                executor.submit(
+                    generate_large_unit_worker,
+                    reader,
+                    topic,
+                    batches_per_unit,
+                    questions_per_batch,
+                    reader_lock,
+                ): topic
+                for topic in topics
+                if topic["unit_id"] not in units_by_id
+            }
+            for future in as_completed(futures):
+                topic = futures[future]
+                uid = topic["unit_id"]
+                unit_data = future.result()
+                if save_unit is not None:
+                    save_unit(unit_data)
+                units_by_id[uid] = unit_data
+                print(
+                    f"  [Done] {uid}: {topic['topic_name']} "
+                    f"({len(unit_data['questions'])} unique questions, slides {topic['start_page']}-{topic['end_page']})"
+                )
 
-    print(
-        f"\nStage 2: Generating summaries + ~{batches_per_unit * questions_per_batch} questions/unit "
-        f"(unit_workers={unit_workers}) with Nova Pro..."
-    )
-    units_by_id = {}
-    with ThreadPoolExecutor(max_workers=unit_workers) as executor:
-        futures = {
-            executor.submit(
-                generate_large_unit_worker,
-                reader,
-                topic,
-                batches_per_unit,
-                questions_per_batch,
-            ): topic
-            for topic in topics
+        ordered_units = [units_by_id[t["unit_id"]] for t in topics]
+        return {
+            "course_title": outline["course_title"],
+            "total_slides": len(reader.pages),
+            "units": ordered_units,
         }
-        for future in as_completed(futures):
-            topic = futures[future]
-            uid = topic["unit_id"]
-            unit_data = future.result()
-            units_by_id[uid] = unit_data
-            print(
-                f"  [Done] {uid}: {topic['topic_name']} "
-                f"({len(unit_data['questions'])} unique questions, slides {topic['start_page']}-{topic['end_page']})"
-            )
-
-    ordered_units = [units_by_id[t["unit_id"]] for t in topics]
-    return {
-        "course_title": outline["course_title"],
-        "total_slides": len(reader.pages),
-        "units": ordered_units,
-    }
 
 
 if __name__ == "__main__":
