@@ -53,6 +53,7 @@ class ReviewSubmission(BaseModel):
 class QuestionCheck(BaseModel):
     questionId: QuestionId
     answer: Answer
+    skipped: bool = False
     review: ReviewSubmission | None = None
 
 
@@ -480,9 +481,12 @@ def check_question(
         record_key = f"ATTEMPT#{course_id}#{attempt_id}"
     for question, index in quiz_questions(unit):
         if question["id"] == body.questionId:
-            if not body.answer.strip():
+            if body.skipped and index is not None:
+                raise HTTPException(422, "Only written questions can be skipped.")
+            answer = "" if body.skipped else body.answer
+            if not body.skipped and not answer.strip():
                 raise HTTPException(422, "Bitte beantworte die Frage.")
-            grade = grade_answer(store, user_id, course_id, upload_id, unit_id, question, index, body.answer)
+            grade = grade_answer(store, user_id, course_id, upload_id, unit_id, question, index, answer)
             result = {**grade, "correctIndex": index}
             if review:
                 attempt = persist_attempt(store, user_id, course_id, {
@@ -493,7 +497,7 @@ def check_question(
                     "earned": int(grade["correct"]),
                     "possible": 1,
                     "completedAt": now(),
-                    "answers": {body.questionId: body.answer},
+                    "answers": {body.questionId: answer},
                     "selfMarked": [],
                     "reviews": [{
                         "questionId": body.questionId,

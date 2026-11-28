@@ -108,9 +108,15 @@ export function availableQuestions(
   const isReady = ({ id }: Question) => (cards[id]?.dueAt ?? -Infinity) <= now;
   const queue: Question[] = [];
   const covered = new Set<string>();
+  const freeTextTarget = Math.floor(limit / 5);
+  let freeTextCount = 0;
   let lastSubtopic: string | undefined;
   while (pools.size && queue.length < limit) {
-    const groups = [...pools.keys()];
+    const multipleChoiceGroups = [...pools.keys()].filter((id) =>
+      pools.get(id)!.some((question) => question.options.length > 0),
+    );
+    const preferMultipleChoice = freeTextCount >= freeTextTarget && multipleChoiceGroups.length > 0;
+    const groups = preferMultipleChoice ? multipleChoiceGroups : [...pools.keys()];
     const unseen = groups.filter((id) => !covered.has(id));
     const candidates = limit - queue.length <= unseen.length ? unseen : groups;
     const weights = candidates.map((id) => (
@@ -122,11 +128,13 @@ export function availableQuestions(
     const selected = weights.findIndex((weight) => (draw -= weight) < 0);
     const subtopic = candidates[selected < 0 ? candidates.length - 1 : selected];
     const group = pools.get(subtopic)!;
-    const ready = group.filter(isReady);
-    const choices = ready.length ? ready : group;
+    const eligible = preferMultipleChoice ? group.filter((question) => question.options.length > 0) : group;
+    const ready = eligible.filter(isReady);
+    const choices = ready.length ? ready : eligible;
     const question = choices[Math.floor(Math.random() * choices.length)];
     group.splice(group.indexOf(question), 1);
     queue.push(question);
+    if (!question.options.length) freeTextCount += 1;
     covered.add(subtopic);
     lastSubtopic = subtopic;
     if (!group.length) pools.delete(subtopic);

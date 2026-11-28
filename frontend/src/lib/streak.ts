@@ -18,17 +18,13 @@ export function attemptChapterId(attempt: Attempt) {
   return `${attempt.uploadId}/${attempt.unitId}`;
 }
 
-function correctAnswers(attempt: Attempt) {
-  return attempt.earned;
-}
-
 export function getChapterDailyProgress(attempts: readonly Attempt[], now: number) {
   const today = localCalendarDay(now);
   const progress = new Map<string, number>();
   for (const attempt of attempts) {
     if (localCalendarDay(Date.parse(attempt.completedAt)) !== today) continue;
     const id = attemptChapterId(attempt);
-    progress.set(id, Math.min(CHAPTER_DAILY_GOAL, (progress.get(id) ?? 0) + correctAnswers(attempt)));
+    progress.set(id, Math.min(CHAPTER_DAILY_GOAL, (progress.get(id) ?? 0) + attempt.earned));
   }
   return progress;
 }
@@ -42,7 +38,7 @@ export function getDailyStreak(courses: readonly CourseDetail[], now: number): D
       const day = localCalendarDay(Date.parse(attempt.completedAt));
       if (practiceDays.has(day)) continue;
       const key = `${day}/${attemptChapterId(attempt)}`;
-      const count = (chapterScores.get(key) ?? 0) + correctAnswers(attempt);
+      const count = (chapterScores.get(key) ?? 0) + attempt.earned;
       chapterScores.set(key, count);
       if (count >= CHAPTER_DAILY_GOAL) practiceDays.add(day);
     }

@@ -200,17 +200,19 @@ export function sandboxFetch(path: string, options?: RequestInit): Response {
   const question = sandboxQuestion(unitId, jsonBody.questionId);
   if (!question) return failure('This question was not found.', 404);
   const answer = jsonBody.answer;
-  if (typeof answer !== 'string' || !answer.trim()) return failure('Enter an answer first.', 422);
+  const skipped = jsonBody.skipped === true;
+  if (skipped && question.correctIndex !== null) return failure('Only written questions can be skipped.', 422);
+  if (typeof answer !== 'string' || (!skipped && !answer.trim())) return failure('Enter an answer first.', 422);
 
   const review = jsonBody.review;
   const previous = review && course.attempts.find(({ attemptId }) => attemptId === review.reviewId);
-  const correct: boolean = previous ? Boolean(previous.earned) : state.mode === 'normal'
+  const correct: boolean = previous ? Boolean(previous.earned) : !skipped && (state.mode === 'normal'
     ? question.correctIndex === null ? normalize(answer) === normalize(question.answer) : answer === String(question.correctIndex)
-    : state.mode === 'correct';
+    : state.mode === 'correct');
   const feedback: AnswerFeedback = {
     correct, correctIndex: question.correctIndex, answer: question.answer, explanation: question.explanation,
   };
-  if (question.correctIndex === null && !correct) {
+  if (question.correctIndex === null && !correct && !skipped) {
     feedback.issues = [{
       quote: answer,
       reason: 'This sandbox checks the expected term using a text match.',

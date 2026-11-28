@@ -439,6 +439,8 @@ def generate_large_unit_worker(
 
     def fetch_batch(batch_idx: int) -> list[dict]:
         angle = batch_angles[batch_idx % len(batch_angles)]
+        free_text_count = per_batch // 5
+        mcq_count = per_batch - free_text_count
         prompt = (
             f"Generate {per_batch} UNIQUE exam-style active recall questions (Batch {batch_idx + 1} of {batches}) "
             f"for the chapter '{topic['topic_name']}' across these subtopics: [{subtopics_str}].\n"
@@ -446,7 +448,8 @@ def generate_large_unit_worker(
             "Requirements:\n"
             "- Distribute questions evenly across the listed subtopics and set each question's 'subtopic' field to the matching subtopic.\n"
             "- Vary concrete scenarios, numerical parameters, and phrasings so question variants test true transfer rather than memorization.\n"
-            "- Mix 'mcq' (4 plausible options in 'options', exact winning string in 'correct_answer') and 'free_text' ('options': [], clear model solution in 'correct_answer').\n"
+            f"- Generate exactly {mcq_count} 'mcq' questions (4 plausible options in 'options', exact winning string in 'correct_answer') "
+            f"and {free_text_count} 'free_text' questions ('options': [], clear model solution in 'correct_answer').\n"
             "- Format ALL math formulas, variables, and equations using KaTeX LaTeX ($...$ inline, $$...$$ display). "
             "Never wrap LaTeX in backticks, and write currency in words (e.g., '50 EUR') so '$' is reserved strictly for math.\n"
             "Call export_question_batch with the result."

@@ -421,6 +421,7 @@ type Lesson = {
   bank: Question[];
   goalAlreadyMetOnDay: number | null;
   solved: Set<string>;
+  pendingRetries: Set<string>;
   summary: string;
   path: string;
   sessionId: string;
@@ -460,7 +461,7 @@ function StudyPage({ studyModule, onQuizActive, streak, retrying, deleting, onDe
   const [saveError, setSaveError] = useState('');
   const requestRef = useRef<AbortController | null>(null);
   const celebrationForSession = useRef<number | null>(null);
-  const submission = useRef<{ id: string; answer: string; confidence: Confidence; completeIfCorrect: boolean; refillOnCorrect: boolean } | null>(null);
+  const submission = useRef<{ id: string; answer: string; confidence: Confidence; correctToday: number; refillBonusOnCorrect: boolean } | null>(null);
 
   useEffect(() => () => requestRef.current?.abort(), []);
 
@@ -530,6 +531,7 @@ function StudyPage({ studyModule, onQuizActive, streak, retrying, deleting, onDe
         topic: { ...lessons[0], cards, subtopicProgress, questions: queue, questionCount: questions.length },
         bank: questions,
         solved,
+        pendingRetries: new Set(),
         summary: typeof unit.summary === 'string' ? unit.summary : '',
         path,
         sessionId: crypto.randomUUID(),
@@ -555,36 +557,39 @@ function StudyPage({ studyModule, onQuizActive, streak, retrying, deleting, onDe
     resetQuestion();
   }
 
-  async function handleSubmitAnswer() {
+  async function handleSubmitAnswer(skipped = false) {
     if (!lesson || !currentQuestion || lastResult || pending) return;
     const freeText = currentQuestion.options.length === 0;
-    const answer = freeText ? writtenAnswer.trim() : selectedOption === null ? '' : String(selectedOption);
-    if (!answer) return;
-    const schedulingConfidence = confidence ?? 'unsure';
+    const answer = skipped ? '' : freeText ? writtenAnswer.trim() : selectedOption === null ? '' : String(selectedOption);
+    if (skipped ? !freeText : !answer) return;
+    const schedulingConfidence = skipped ? 'guess' : confidence ?? 'unsure';
     if (submission.current?.answer !== answer || submission.current.confidence !== schedulingConfidence) {
       const correctToday = getChapterDailyProgress(studyModule.attempts, studyNow()).get(lesson.topic.chapterId) ?? 0;
       const lastInQueue = questionIndex + 1 === lesson.topic.questions.length;
       const closesPass = !lesson.solved.has(currentQuestion.id) && lesson.solved.size + 1 === lesson.bank.length;
       submission.current = {
         id: crypto.randomUUID(), answer, confidence: schedulingConfidence,
-        completeIfCorrect: correctToday === CHAPTER_DAILY_GOAL - 1,
-        refillOnCorrect: lastInQueue && questionIndex + 1 < CHAPTER_DAILY_GOAL && closesPass,
+        correctToday,
+        refillBonusOnCorrect: lastInQueue && questionIndex + 1 < CHAPTER_DAILY_GOAL && closesPass,
       };
     }
     const submitted = submission.current;
+    const lastInQueue = questionIndex + 1 === lesson.topic.questions.length;
+    const bonusRound = submitted.correctToday >= CHAPTER_DAILY_GOAL;
     setPending(true);
     setSaveError('');
     try {
       const feedback = await api<AnswerFeedback>(`${lesson.path}/check`, post({
         questionId: currentQuestion.id,
         answer,
+        skipped,
         review: {
           reviewId: submitted.id,
           sessionId: lesson.sessionId,
           confidence: schedulingConfidence,
-          sessionComplete: !submitted.refillOnCorrect && questionIndex + 1 === lesson.topic.questions.length,
-          completeIfCorrect: submitted.completeIfCorrect,
-          completeIfIncorrect: submitted.refillOnCorrect,
+          sessionComplete: bonusRound && lastInQueue && !submitted.refillBonusOnCorrect,
+          completeIfCorrect: submitted.correctToday === CHAPTER_DAILY_GOAL - 1,
+          completeIfIncorrect: bonusRound && submitted.refillBonusOnCorrect,
         },
       }));
       const saved = feedback.reviewAttempt;
@@ -596,22 +601,29 @@ function StudyPage({ studyModule, onQuizActive, streak, retrying, deleting, onDe
       setNow(studyNow());
       const cards = { ...lesson.topic.cards, [currentQuestion.id]: card };
       const solved = new Set(lesson.solved);
+      const pendingRetries = new Set(lesson.pendingRetries);
       if (feedback.correct) {
+        pendingRetries.delete(currentQuestion.id);
         solved.add(currentQuestion.id);
         if (solved.size === lesson.bank.length) solved.clear();
+      } else {
+        pendingRetries.add(currentQuestion.id);
       }
       let questions = lesson.topic.questions;
       if (saved.sessionComplete) {
         questions = questions.slice(0, questionIndex + 1);
-      } else if (submitted.refillOnCorrect && feedback.correct) {
-        const remaining = CHAPTER_DAILY_GOAL - questionIndex - 1;
-        const next = availableQuestions(lesson.bank, cards, answeredAt, lesson.topic.subtopicProgress, solved, remaining);
+      } else if (lastInQueue) {
+        const remaining = bonusRound
+          ? CHAPTER_DAILY_GOAL - questionIndex - 1
+          : CHAPTER_DAILY_GOAL - submitted.correctToday - Number(feedback.correct);
+        const retries = bonusRound ? [] : lesson.bank.filter(({ id }) => pendingRetries.has(id));
+        const next = availableQuestions(retries.length ? retries : lesson.bank, cards, answeredAt, lesson.topic.subtopicProgress, solved, remaining);
         if (next.length > 1 && next[0].id === currentQuestion.id) {
           [next[0], next[1]] = [next[1], next[0]];
         }
         questions = [...questions, ...next];
       }
-      setLesson({ ...lesson, solved, topic: { ...lesson.topic, ...result.updatedTopic, cards, questions } });
+      setLesson({ ...lesson, solved, pendingRetries, topic: { ...lesson.topic, ...result.updatedTopic, cards, questions } });
       setLastResult(result);
       setLastFeedback(feedback);
       if (feedback.correct) setSessionCorrect((correct) => correct + 1);
@@ -635,7 +647,10 @@ function StudyPage({ studyModule, onQuizActive, streak, retrying, deleting, onDe
   }
 
   const totalQuestions = activeTopic?.questions.length ?? 1;
-  const progress = (questionIndex + (lastResult ? 1 : 0)) / totalQuestions;
+  const bonusRound = lesson?.goalAlreadyMetOnDay === localCalendarDay(now);
+  const progress = activeTopic && !bonusRound
+    ? (chapterDailyProgress.get(activeTopic.chapterId) ?? 0) / CHAPTER_DAILY_GOAL
+    : (questionIndex + (lastResult ? 1 : 0)) / totalQuestions;
 
   return (
     <>
@@ -652,7 +667,7 @@ function StudyPage({ studyModule, onQuizActive, streak, retrying, deleting, onDe
             correct={sessionCorrect}
             total={totalQuestions}
             chapterGoalMet={(chapterDailyProgress.get(activeTopic.chapterId) ?? 0) >= CHAPTER_DAILY_GOAL}
-            bonusRound={lesson?.goalAlreadyMetOnDay === localCalendarDay(now)}
+            bonusRound={bonusRound}
             streakIncreased={celebrationForSession.current !== null}
             streak={streak.days}
             onDone={leaveSession}
@@ -768,6 +783,16 @@ function StudyPage({ studyModule, onQuizActive, streak, retrying, deleting, onDe
 
                 {!currentQuestion.options.length && (
                   <div className="mt-5 space-y-3">
+                    {!lastResult && (
+                      <button
+                        type="button"
+                        disabled={pending}
+                        onClick={() => void handleSubmitAnswer(true)}
+                        className="inline-flex min-h-11 cursor-pointer items-center rounded-xl border border-b-2 border-module-strong bg-module-soft px-5 py-2 text-sm font-extrabold text-module-ink transition-colors hover:bg-module-strong hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-module-strong disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        I don’t know
+                      </button>
+                    )}
                     <textarea
                       aria-label="Your answer"
                       placeholder="Type your answer"
