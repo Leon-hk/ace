@@ -6,7 +6,7 @@
   padding: clamp(0.7rem, 2vw, 1.3rem);
   overflow: auto;
   border: 1px solid #555569;
-  border-radius: 1rem;
+  border-radius: var(--radius-xl);
   color: #e8e6f5;
   background: #17192d;
   box-shadow: 0 28px 85px #080919b3;
@@ -48,7 +48,7 @@
   cursor: pointer;
   padding: 0.45rem 0.7rem;
   border: 1px solid #696282;
-  border-radius: 0.45rem;
+  border-radius: var(--radius-lg);
   background: #292640;
   color: #f4efff;
   font-size: 0.85rem;
@@ -93,7 +93,7 @@
   width: min(100%, 27rem);
   padding: clamp(0.65rem, 2vw, 1.4rem);
   border: 2px solid #aaa1c7;
-  border-radius: 0.4rem;
+  border-radius: var(--radius-sm);
   background: #1d1e36;
   box-shadow: 5px 5px #101127;
 }

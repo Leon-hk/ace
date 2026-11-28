@@ -691,14 +691,14 @@ function StudyPage({ studyModule, onQuizActive, streak, retrying, deleting, onDe
                 Exit
               </button>
             </div>
-            <div className="relative h-3.5 overflow-hidden rounded-full bg-module-soft">
+            <div className="relative h-3.5 overflow-hidden rounded-sm bg-module-soft">
               <motion.div
-                className="absolute inset-y-0 left-0 rounded-full bg-module"
+                className="absolute inset-y-0 left-0 rounded-sm bg-module"
                 initial={false}
                 animate={{ width: `${Math.max(progress * 100, 4)}%` }}
                 transition={{ type: 'spring', stiffness: 160, damping: 22 }}
               >
-                <div className="absolute inset-x-2 top-1 h-1 rounded-full bg-white/40" />
+                <div className="absolute inset-x-2 top-1 h-1 rounded-sm bg-white/40" />
               </motion.div>
             </div>
 

@@ -20,7 +20,7 @@ export function StreakCelebration({ streak, onDismiss }: { streak: number; onDis
         initial={reduceMotion ? false : { scale: 0.88, y: 24 }}
         animate={{ scale: 1, y: 0 }}
         transition={{ type: 'spring', stiffness: 300, damping: 17 }}
-        className="w-full max-w-xs rounded-[2rem] border border-ace/20 bg-ace-soft p-5 text-ace-strong shadow-xl"
+        className="w-full max-w-xs rounded-3xl border border-ace/20 bg-ace-soft p-5 text-ace-strong shadow-xl"
       >
         <div role="status">
           <div className="mb-3 flex items-center justify-center gap-2 text-2xl font-black text-module-ink">

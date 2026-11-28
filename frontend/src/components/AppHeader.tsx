@@ -102,8 +102,12 @@ export function AppHeader({ inModule, quizActive = false, streak, onUpload, onRe
             </button>
           )}
           {!quizActive && inModule && onUpload && (
-            <button type="button" onClick={onUpload} className="flex items-center gap-1.5 rounded-xl bg-ace px-3 py-2 text-xs font-bold text-white hover:bg-ace-hover">
-              <Upload aria-hidden="true" size={15} />
+            <button
+              type="button"
+              onClick={onUpload}
+              className="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-xs border border-ace-strong/40 border-b-2 bg-ace-soft px-3 py-1.5 font-retro text-sm leading-none font-bold text-ace-strong transition-colors hover:border-ace-strong hover:bg-ace-strong/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ace-strong"
+            >
+              <Upload aria-hidden="true" size={15} strokeWidth={2.25} />
               Upload PDF
             </button>
           )}

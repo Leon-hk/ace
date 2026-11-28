@@ -115,7 +115,7 @@ export function FeedbackSheet({
           event.preventDefault();
         }}
       >
-        <span aria-hidden="true" className="h-1 w-12 rounded-full bg-current opacity-40" />
+        <span aria-hidden="true" className="h-1 w-12 rounded-sm bg-current opacity-40" />
       </div>
       <div className="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col px-5 pt-1 pb-3">
         <div id="answer-feedback-content" tabIndex={0} className="flex min-h-0 flex-1 items-start gap-3.5 overflow-y-auto overscroll-contain pb-1">
@@ -123,7 +123,7 @@ export function FeedbackSheet({
             initial={{ scale: 0, rotate: -40 }}
             animate={{ scale: 1, rotate: 0 }}
             transition={{ type: 'spring', stiffness: 500, damping: 18, delay: 0.1 }}
-            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${theme.icon}`}
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-sm ${theme.icon}`}
           >
             {isCorrect ? <Check className="h-6 w-6" strokeWidth={3.5} /> : <X className="h-6 w-6" strokeWidth={3.5} />}
           </motion.div>

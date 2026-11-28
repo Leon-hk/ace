@@ -105,7 +105,7 @@ export function UploadModal({ open, onClose, course, onQueued }: UploadModalProp
                 aria-label="Close upload"
                 disabled={isProcessing}
                 onClick={closeUpload}
-                className="rounded-full p-2 text-module-muted hover:bg-module-soft disabled:opacity-35"
+                className="rounded-sm p-2 text-module-muted hover:bg-module-soft disabled:opacity-35"
               >
                 <X className="h-5 w-5" />
               </button>

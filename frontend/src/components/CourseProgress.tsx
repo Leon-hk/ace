@@ -13,9 +13,9 @@ export function CourseProgress({ course }: { course: StudyModule }) {
         role="progressbar"
         aria-label="Overall course progress"
         aria-valuenow={percentage}
-        className="mt-1.5 block h-2 overflow-hidden rounded-full bg-module/20"
+        className="mt-1.5 block h-2 overflow-hidden rounded-sm bg-module/20"
       >
-        <span className="block h-full rounded-full bg-module motion-safe:transition-[width]" style={{ width: `${percentage}%` }} />
+        <span className="block h-full rounded-sm bg-module motion-safe:transition-[width]" style={{ width: `${percentage}%` }} />
       </span>
     </span>
   );
