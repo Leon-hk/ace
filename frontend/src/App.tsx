@@ -94,6 +94,7 @@ function Library({ account, onSignedOut }: { account: Account; onSignedOut: () =
   const [courseErrors, setCourseErrors] = useState<Record<string, string>>({});
   const [actionError, setActionError] = useState('');
   const [retrying, setRetrying] = useState('');
+  const libraryCourses = moduleId ? null : courses;
 
   useEffect(() => {
     function handleNavigation() {
@@ -119,7 +120,7 @@ function Library({ account, onSignedOut }: { account: Account; onSignedOut: () =
   }, [reloadLibrary]);
 
   useEffect(() => {
-    if (!courses) return;
+    if (!moduleId && !libraryCourses) return;
     const request = new AbortController();
     const timers: number[] = [];
 
@@ -141,16 +142,26 @@ function Library({ account, onSignedOut }: { account: Account; onSignedOut: () =
       }
     }
 
-    for (const course of courses) void loadCourse(course.courseId);
+    async function loadLibraryDetails() {
+      for (const course of libraryCourses ?? []) {
+        if (request.signal.aborted) return;
+        await loadCourse(course.courseId);
+      }
+    }
+
+    if (moduleId) void loadCourse(moduleId);
+    else void loadLibraryDetails();
     return () => {
       request.abort();
       for (const timer of timers) window.clearTimeout(timer);
     };
-  }, [courses, refreshDetails]);
+  }, [moduleId, libraryCourses, refreshDetails]);
 
   const modules = useMemo(() => (courses ?? []).map((course, index) =>
     createModule(course, index, details[course.courseId])), [courses, details]);
-  const activeModule = modules.find((module) => module.id === moduleId);
+  const activeDetail = moduleId ? details[moduleId] : undefined;
+  const activeModule = modules.find((module) => module.id === moduleId)
+    ?? (activeDetail && createModule(activeDetail, 0, activeDetail));
   const courseError = moduleId ? courseErrors[moduleId] : '';
 
   function uploadQueued(course: Course) {
@@ -195,22 +206,15 @@ function Library({ account, onSignedOut }: { account: Account; onSignedOut: () =
     <MotionConfig reducedMotion="user">
       <div data-theme={activeModule?.color ?? 'iris'} className="min-h-screen bg-module-page text-module-ink antialiased selection:bg-module-soft">
         <AppHeader
-          inModule={Boolean(activeModule)}
+          inModule={Boolean(moduleId)}
           streak={activeModule?.streak ?? Math.max(0, ...modules.map((module) => module.streak))}
           xp={activeModule?.xp ?? modules.reduce((total, module) => total + module.xp, 0)}
           username={account.username}
-          onUpload={courses ? () => setUploadOpen(true) : undefined}
+          onUpload={(activeModule || (!moduleId && courses)) ? () => setUploadOpen(true) : undefined}
           onSignOut={() => void signOut()}
         />
         {actionError && <p role="alert" className="mx-auto max-w-5xl px-5 pt-4 text-sm font-semibold text-rose-700">{actionError}</p>}
-        {listError ? (
-          <main className="mx-auto max-w-5xl px-5 py-7">
-            <p role="alert" className="text-rose-700">{listError}</p>
-            <button type="button" className="mt-3 text-sm font-bold text-module underline" onClick={() => setReloadLibrary(reloadLibrary + 1)}>Retry course list</button>
-          </main>
-        ) : !courses ? (
-          <p role="status" className="mx-auto max-w-5xl px-5 py-7">Loading your courses …</p>
-        ) : activeModule ? (
+        {moduleId ? (
           <>
             {courseError && (
               <div className="mx-auto max-w-7xl px-5 pt-4 text-sm">
@@ -218,7 +222,7 @@ function Library({ account, onSignedOut }: { account: Account; onSignedOut: () =
                 <button type="button" className="mt-2 font-bold text-module underline" onClick={() => setRefreshDetails((value) => value + 1)}>Refresh course</button>
               </div>
             )}
-            {details[activeModule.id] ? (
+            {activeModule && activeDetail ? (
               <StudyPage
                 key={activeModule.id}
                 studyModule={activeModule}
@@ -228,6 +232,13 @@ function Library({ account, onSignedOut }: { account: Account; onSignedOut: () =
               />
             ) : !courseError && <p role="status" className="mx-auto max-w-7xl px-5 py-7">Loading this course …</p>}
           </>
+        ) : listError ? (
+          <main className="mx-auto max-w-5xl px-5 py-7">
+            <p role="alert" className="text-rose-700">{listError}</p>
+            <button type="button" className="mt-3 text-sm font-bold text-module underline" onClick={() => setReloadLibrary(reloadLibrary + 1)}>Retry course list</button>
+          </main>
+        ) : !courses ? (
+          <p role="status" className="mx-auto max-w-5xl px-5 py-7">Loading your courses …</p>
         ) : (
           <main className="mx-auto max-w-7xl px-5 py-7">
             <ModuleLibrary modules={modules} />

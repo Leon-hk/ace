@@ -29,8 +29,9 @@ def unit_prefix(course_id, upload_id):
     return f"UNIT#{course_id}#{upload_id}#"
 
 
-def unit_metadata_prefix(course_id, upload_id):
-    return f"UNIT_META#{course_id}#{upload_id}#"
+def unit_metadata_prefix(course_id, upload_id=""):
+    prefix = f"UNIT_META#{course_id}#"
+    return f"{prefix}{upload_id}#" if upload_id else prefix
 
 
 def enqueue(store, upload, *, retry=False):

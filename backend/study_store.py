@@ -1,5 +1,6 @@
 import os
 from functools import lru_cache
+from time import monotonic
 
 import boto3
 from boto3.dynamodb.types import TypeDeserializer, TypeSerializer
@@ -36,6 +37,18 @@ def key(user_id, record_key):
     return {"userId": user_id, "recordKey": record_key}
 
 
+def read_item(client, table, user_id, record_key):
+    result = client.get_item(
+        TableName=table, Key=encode(key(user_id, record_key)), ConsistentRead=True,
+    )
+    return decode(result["Item"]) if "Item" in result else None
+
+
+@lru_cache(maxsize=16)
+def read_shared_item(client, table, user_id, record_key, cache_window):
+    return read_item(client, table, user_id, record_key)
+
+
 class StudyStore:
     def __init__(self):
         region = os.getenv("AWS_REGION")
@@ -45,10 +58,11 @@ class StudyStore:
         self.client = aws_client("dynamodb", region)
 
     def get(self, user_id, record_key):
-        result = self.client.get_item(
-            TableName=self.name, Key=encode(key(user_id, record_key)), ConsistentRead=True,
-        )
-        return decode(result["Item"]) if "Item" in result else None
+        return read_item(self.client, self.name, user_id, record_key)
+
+    def get_shared(self, user_id, record_key):
+        # Shared course material changes infrequently. Only public content uses this cache.
+        return read_shared_item(self.client, self.name, user_id, record_key, int(monotonic() // 60))
 
     def query(self, user_id, prefix):
         paginator = self.client.get_paginator("query")

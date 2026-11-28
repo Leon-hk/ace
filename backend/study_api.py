@@ -58,7 +58,7 @@ def course_summary(course):
 
 
 def gbs_curriculum(store):
-    row = store.get("gbs", "curriculum")
+    row = store.get_shared("gbs", "curriculum")
     if row is None:
         raise HTTPException(404, "Der GBS-Lernstoff wurde nicht gefunden.")
     curriculum = row.get("curriculum")
@@ -152,15 +152,21 @@ def course_detail(course_id: str, store: Store, session: Session):
     user_id = session["accountId"]
     course = course_record(store, user_id, course_id)
     uploads = []
+    ready_units = {}
     for upload in store.query(user_id, f"UPLOAD#{course_id}#"):
         summary = upload_summary(upload)
         if upload["status"] == "ready" and "units" not in summary:
-            prefix = unit_metadata_prefix(course_id, upload["uploadId"])
-            summary["units"] = sorted(
-                (entry["summary"] for entry in store.query(user_id, prefix)),
-                key=lambda unit: int(unit["slideRange"].split("-", 1)[0]),
-            )
+            summary["units"] = []
+            ready_units[upload["uploadId"]] = summary["units"]
         uploads.append(summary)
+    if ready_units:
+        prefix = unit_metadata_prefix(course_id)
+        for entry in store.query(user_id, prefix):
+            upload_id = entry["recordKey"][len(prefix):].partition("#")[0]
+            if upload_id in ready_units:
+                ready_units[upload_id].append(entry["summary"])
+        for units in ready_units.values():
+            units.sort(key=lambda unit: int(unit["slideRange"].split("-", 1)[0]))
     uploads.sort(key=lambda upload: upload["createdAt"], reverse=True)
     if course_id == "gbs":
         demo = gbs_curriculum(store)
