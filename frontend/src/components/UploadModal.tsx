@@ -99,9 +99,6 @@ export function UploadModal({ open, onClose, course, onQueued }: UploadModalProp
             <div className="mb-5 flex items-start justify-between gap-3">
               <div>
                 <h2 id="upload-title" className="text-xl font-extrabold text-slate-900">{course ? 'Add course material' : 'Create a course with ACE'}</h2>
-                <p className="mt-1 text-sm text-slate-600">
-                  Upload one or more lecture decks or past exams to generate summaries and practice questions.
-                </p>
               </div>
               <button
                 type="button"

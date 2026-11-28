@@ -8,6 +8,7 @@ const iconLayout = 'grid size-11 shrink-0 place-items-center rounded-2xl text-wh
 
 interface ModuleLibraryProps {
   modules: StudyModule[];
+  username: string;
   onCreateModule: () => void;
   onRenameModule: (module: StudyModule) => void;
 }
@@ -33,17 +34,13 @@ function ModuleProgress({ module }: { module: StudyModule }) {
   );
 }
 
-export function ModuleLibrary({ modules, onCreateModule, onRenameModule }: ModuleLibraryProps) {
+export function ModuleLibrary({ modules, username, onCreateModule, onRenameModule }: ModuleLibraryProps) {
   return (
     <section aria-labelledby="modules-title" className="mx-auto max-w-5xl py-6 sm:py-12">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <h1 id="modules-title" className="text-4xl font-black tracking-tight text-module-ink sm:text-5xl">Your modules</h1>
-        <span className="rounded-full bg-ace-soft px-3 py-1 text-sm font-bold text-ace-strong">
-          {modules.length} {modules.length === 1 ? 'course' : 'courses'}
-        </span>
+        <h1 id="modules-title" className="text-4xl font-black tracking-tight text-module-ink sm:text-5xl">Welcome, {username}!</h1>
       </div>
-      <p className="mt-3 text-sm text-module-muted">Choose a module to open its learning path.</p>
-
+      <h2 className="mt-2 text-3xl font-bold tracking-tight text-module-ink sm:text-4xl">Your courses</h2>
       <div className="mt-8 grid gap-4 sm:grid-cols-2">
         {modules.map((module) => {
           const chapterCount = new Set(module.topics.map(({ chapterId }) => chapterId)).size;
@@ -57,11 +54,8 @@ export function ModuleLibrary({ modules, onCreateModule, onRenameModule }: Modul
                   <Layers aria-hidden="true" size={22} />
                 </span>
                 <span className="min-w-0 flex-1">
-                  {module.id === demoModuleId && <span className="mb-1 block text-xs font-bold text-module">GBS · Shared course</span>}
+                  {module.id === demoModuleId}
                   <span className="block break-words text-lg font-extrabold leading-tight">{module.courseTitle}</span>
-                  <span className="mt-2 block text-sm text-module-muted">
-                    {chapterCount} {chapterCount === 1 ? 'chapter' : 'chapters'}
-                  </span>
                   <ModuleProgress module={module} />
                   {module.uploads.some(isPending) && (
                     <span className="mt-3 block" role="status"><ProcessingIndicator /></span>
@@ -84,16 +78,17 @@ export function ModuleLibrary({ modules, onCreateModule, onRenameModule }: Modul
         <button
           type="button"
           onClick={onCreateModule}
-          className={`${cardLayout} cursor-pointer border-ace/25 bg-ace-soft text-ace-strong hover:border-ace`}
+          className={`${cardLayout} items-center cursor-pointer border-ace/25 bg-ace-soft text-ace-strong hover:border-ace`}
         >
           <span className={`${iconLayout} bg-ace`}>
             <Plus aria-hidden="true" size={22} />
           </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-lg font-extrabold leading-tight">New module</span>
-            <span className="mt-2 block text-sm">Create a learning path from a PDF</span>
+          <span className="min-w-0 flex-1 h-11 flex items-center">
+            <span className="text-lg font-extrabold leading-tight">
+              New course
+            </span>
           </span>
-          <ArrowRight aria-hidden="true" size={19} className="mt-2 shrink-0" />
+          <ArrowRight aria-hidden="true" size={19} className="shrink-0" />
         </button>
       </div>
     </section>

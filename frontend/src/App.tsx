@@ -359,13 +359,13 @@ function Library({ account, onSignedOut }: { account: Account; onSignedOut: () =
           <p role="status" className="mx-auto max-w-5xl px-5 py-7">Loading your courses …</p>
         ) : (
           <main className="mx-auto max-w-7xl px-5 py-7">
-            <ModuleLibrary modules={modules} onCreateModule={() => setUploadOpen(true)} onRenameModule={openRename} />
+            <ModuleLibrary modules={modules} username={account.username} onCreateModule={() => setUploadOpen(true)} onRenameModule={openRename} />
           </main>
         )}
         {pendingDeletion && (
           <DeleteConfirmationDialog
             title="Delete this PDF?"
-            description={<><strong className="text-module-ink">{pendingDeletion.upload.filename}</strong> and its chapters and progress will be removed from this module.</>}
+            description={<><strong className="text-module-ink">{pendingDeletion.upload.filename}</strong> and its chapters and progress will be removed from this course.</>}
             confirmLabel="Delete PDF"
             onClose={() => setPendingDeletion(null)}
             onConfirm={() => void deleteUpload(pendingDeletion.courseId, pendingDeletion.upload)}
@@ -373,9 +373,9 @@ function Library({ account, onSignedOut }: { account: Account; onSignedOut: () =
         )}
         {pendingCourseDeletion && (
           <DeleteConfirmationDialog
-            title="Delete this module?"
+            title="Delete this course?"
             description={<>This permanently deletes <strong className="text-module-ink">{pendingCourseDeletion.title}</strong>, its PDFs, chapters, and saved scores.</>}
-            confirmLabel="Delete module"
+            confirmLabel="Delete"
             onClose={() => setPendingCourseDeletion(null)}
             onConfirm={() => void deleteCourse(pendingCourseDeletion)}
           />
