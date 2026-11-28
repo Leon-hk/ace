@@ -43,7 +43,6 @@ export function ModuleLibrary({ modules, username, onCreateModule, onRenameModul
       <h2 className="mt-2 text-3xl font-bold tracking-tight text-module-ink sm:text-4xl">Your courses</h2>
       <div className="mt-8 grid gap-4 sm:grid-cols-2">
         {modules.map((module) => {
-          const chapterCount = new Set(module.topics.map(({ chapterId }) => chapterId)).size;
           return (
             <div key={module.id} data-theme={module.color} className="relative">
               <a
