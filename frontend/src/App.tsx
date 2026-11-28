@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { ArrowRight, ChevronDown, Trash2, X } from 'lucide-react';
 import {
@@ -25,11 +25,13 @@ import { availableQuestions, scheduleReview, solvedInCurrentPass } from './lib/c
 import { studyNow, useStudyClock } from './lib/studyClock';
 import { CHAPTER_DAILY_GOAL, getChapterDailyProgress, getDailyStreak, localCalendarDay, type DailyStreak } from './lib/streak';
 import { SignIn } from './components/SignIn';
-import { createModule, demoModuleId, getRecommendedChapter, markCourseRecent, moduleHref, readModuleId, readRecentCourses, saveRecentCourses, type StudyModule, type StudyTopic } from './lib/modules';
+import { createModule, demoModuleId, getRecommendedChapter, getSpaceChapterId, markCourseRecent, moduleHref, readModuleId, readModuleRoute, readRecentCourses, saveRecentCourses, type StudyModule, type StudyTopic } from './lib/modules';
 import {
   api, ApiError, coursePath, errorMessage, isPending, post, unitPath,
   type Account, type AnswerFeedback, type Attempt, type Course, type CourseDetail, type Unit, type Upload,
 } from './lib/studyApi';
+
+const SpaceQuest = lazy(() => import('./components/space/SpaceQuest'));
 
 const CONFIDENCE_OPTIONS = [
   { key: 'guess', label: 'Guessing', emoji: '🎲' },
@@ -94,7 +96,7 @@ function Library({ account, onSignedOut }: { account: Account; onSignedOut: () =
   const [streakNow, setStreakNow] = useStudyClock(30_000);
   const streak = useMemo(() => getDailyStreak(Object.values(details), streakNow), [details, streakNow]);
 
-  const [moduleId, setModuleId] = useState(readModuleId);
+  const [{ moduleId, space }, setModuleRoute] = useState(readModuleRoute);
   const [quizActive, setQuizActive] = useState(false);
   const [recentCourses, setRecentCourses] = useState(() => markCourseRecent(readRecentCourses(account.username), readModuleId()));
 
@@ -115,9 +117,9 @@ function Library({ account, onSignedOut }: { account: Account; onSignedOut: () =
 
   useEffect(() => {
     function handleNavigation() {
-      const id = readModuleId();
-      setModuleId(id);
-      setRecentCourses((current) => markCourseRecent(current, id));
+      const route = readModuleRoute();
+      setModuleRoute(route);
+      setRecentCourses((current) => markCourseRecent(current, route.moduleId));
       window.scrollTo(0, 0);
     }
     window.addEventListener('hashchange', handleNavigation);
@@ -312,6 +314,21 @@ function Library({ account, onSignedOut }: { account: Account; onSignedOut: () =
       return { ...current, [courseId]: { ...existing, attempts } };
     });
     return !before.practicedToday && after.practicedToday ? after.days : null;
+  }
+
+  if (space && moduleId) {
+    const exitHref = moduleHref(moduleId);
+    const loading = <p role="status" className="mx-auto max-w-5xl px-5 py-7">Opening space …</p>;
+    if (activeModule && activeDetail && getSpaceChapterId(activeModule.id, activeModule.topics)) {
+      return <Suspense fallback={loading}><SpaceQuest key={moduleId} exitHref={exitHref} /></Suspense>;
+    }
+    if (!courseError && !activeDetail) return loading;
+    return (
+      <main className="mx-auto max-w-5xl px-5 py-7">
+        <p role="alert">{courseError || 'This quest is available from “Prozesse und Prozessorverwaltung”.'}</p>
+        <a className="mt-3 inline-block underline" href={exitHref}>Back to learning path</a>
+      </main>
+    );
   }
 
   return (
@@ -866,7 +883,7 @@ function StudyPage({ studyModule, onQuizActive, streak, retrying, deleting, onDe
                 {loadingLesson && <p role="status" className="mb-4 text-sm">Loading chapter …</p>}
                 {lessonError && <p role="alert" className="mb-4 text-sm text-rose-200">{lessonError}</p>}
                 {topics.length > 0 ? (
-                  <LearningPath courseId={studyModule.id} courseTitle={courseTitle} topics={topics} recommendedChapterId={recommendedTopic?.chapterId}
+                  <LearningPath courseId={studyModule.id} topics={topics} recommendedChapterId={recommendedTopic?.chapterId}
                     dailyProgress={chapterDailyProgress}
                     onStart={(chapterId) => void startSession(chapterId)} />
                 ) : <p className="pb-10 text-sm text-slate-200">Upload a PDF to create chapters for this course.</p>}

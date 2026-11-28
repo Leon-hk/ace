@@ -11,27 +11,33 @@ const tile = 16;
 
 export const spawn = { x: 396, y: 338 };
 export const treasure = { x: 708, y: 260 };
+const inscription = { x: 633, y: 408, scale: 1.25 };
+const crystals = [
+  { x: 687, y: 260, scale: 1.7 }, { x: 729, y: 260, scale: 1.7 },
+  { x: 162, y: 233, scale: 1.2 }, { x: 203, y: 174, scale: 0.8 },
+  { x: 292, y: 449, scale: 1.3 }, { x: 516, y: 337, scale: 0.9 },
+  inscription, { x: 615, y: 155, scale: 0.9 },
+];
 
 export const encounters = [
   {
     id: 'mira', name: 'Mira, the cartographer', x: 304, y: 285, color: '#69dfcb',
     question: 'A straight line passes through (0, 1) and (2, 5). What value does it give at x = 1?',
-    options: ['2', '3', '4'], correct: 1, clue: 'Head east from the landing pad to the dark crater lake.',
+    expected: [3], clue: 'Head southeast past the landing pad to the amber-roofed house. Talk to Kepler.',
   },
   {
     id: 'kepler', name: 'Kepler, the mechanic', x: 390, y: 425, color: '#f8b65e',
     question: 'Four points have distinct x-coordinates. What is the lowest degree bound that always guarantees an interpolating polynomial?',
-    options: ['At most 2', 'At most 3', 'At most 4'], correct: 1, clue: 'Take the wooden bridge across the north end of the lake.',
+    expected: [3], clue: 'Follow the crater lake’s southern shore east. Find the lone blue rock with writing on it.',
   },
   {
-    id: 'ada', name: 'Ada, the astronomer', x: 518, y: 196, color: '#d89cf6',
+    id: 'inscription', name: 'Inscription on the blue rock', ...inscription,
     question: 'Which polynomial interpolates (0, 1), (1, 2), and (2, 5)?',
-    options: ['x² + 1', '2x + 1', 'x² + x + 1'], correct: 0, clue: 'Search between the twin blue crystals on the far bank.',
+    expected: [1, 0, 1], clue: 'Follow the lake’s east bank north. The treasure is between the twin blue crystals.',
   },
 ] as const;
 
 export type Encounter = (typeof encounters)[number];
-export type EncounterId = Encounter['id'];
 export type Target = Encounter | 'treasure';
 
 function noise(x: number, y: number) {
@@ -56,21 +62,26 @@ const houses = [
   { x: 466, y: 142, width: 45, depth: 30, roof: '#794e9c', light: '#e1b4ff' },
 ];
 
+function inside(point: Point, x: number, y: number, width: number, depth: number) {
+  return point.x >= x && point.x < x + width && point.y >= y && point.y < y + depth;
+}
+
 export function canWalk(point: Point) {
   const x = Math.floor(point.x / tile);
   const y = Math.floor(point.y / tile);
-  return land(x, y) && (!water(x, y) || bridge(x, y))
-    && !houses.some((house) => point.x >= house.x && point.x < house.x + house.width
-      && point.y >= house.y && point.y < house.y + house.depth);
+  if (!land(x, y) || (water(x, y) && !bridge(x, y))) return false;
+  if (crystals.some(({ x, y, scale }) => inside(point, x - 7 * scale, y - 20 * scale, 15 * scale, 24 * scale))) return false;
+  if (houses.some((house) => inside(point, house.x, house.y, house.width, house.depth))) return false;
+  return !hasStone(x, y) || !inside(point, x * tile + 4, y * tile + 7, 8, 9);
 }
 
-export function nearestTarget(point: Point, clues: ReadonlySet<EncounterId>, opened: boolean): Target | null {
+export function nearestTarget(point: Point, clues: number, opened: boolean): Target | null {
   if (opened) return null;
-  if (clues.size === encounters.length && Math.hypot(point.x - treasure.x, point.y - treasure.y) <= 24) {
-    return 'treasure';
-  }
-  return encounters.find((encounter) => !clues.has(encounter.id)
-    && Math.hypot(point.x - encounter.x, point.y - encounter.y) <= 24) ?? null;
+  const next = encounters[clues];
+  if (!next && clues !== encounters.length) return null;
+  const target = next ?? treasure;
+  if (Math.hypot(point.x - target.x, point.y - target.y) > 24) return null;
+  return next ?? 'treasure';
 }
 
 function rect(ctx: CanvasRenderingContext2D, color: string, x: number, y: number, w: number, h: number) {
@@ -126,6 +137,10 @@ function pathTile(x: number, y: number) {
     || (x === 18 && y >= 17 && y <= 20);
 }
 
+function hasStone(x: number, y: number) {
+  return land(x, y) && !water(x, y) && !bridge(x, y) && !pathTile(x, y) && noise(x, y) > 0.91;
+}
+
 export function paintWorld(ctx: CanvasRenderingContext2D) {
   rect(ctx, '#101329', 0, 0, worldSize.x, worldSize.y);
   for (let y = 0; y < worldSize.y; y += 7) {
@@ -162,7 +177,7 @@ export function paintWorld(ctx: CanvasRenderingContext2D) {
       } else {
         rect(ctx, isPath ? '#9690b3' : '#777aa2', px + 4, py + 3, 2, 1);
         rect(ctx, '#52577e', px + 10, py + 8, n > 0.7 ? 3 : 1, 1);
-        if (n > 0.91 && !isPath) rock(ctx, px + 5, py + 11, 4);
+        if (hasStone(x, y)) rock(ctx, px + 5, py + 11, 4);
       }
     }
   }
@@ -177,9 +192,12 @@ export function paintWorld(ctx: CanvasRenderingContext2D) {
   for (const x of [370, 420]) {
     for (const y of [309, 353]) rect(ctx, '#f0ba76', x, y, 3, 3);
   }
-  for (const [x, y, size] of [[687, 260, 1.7], [729, 260, 1.7], [162, 233, 1.2], [203, 174, 0.8], [292, 449, 1.3], [516, 337, 0.9], [633, 408, 1.25], [615, 155, 0.9]]) {
-    crystal(ctx, x, y, size);
+  for (const { x, y, scale } of crystals) {
+    crystal(ctx, x, y, scale);
   }
+  rect(ctx, '#224973', inscription.x - 4, inscription.y - 7, 9, 5);
+  rect(ctx, '#c0f2f4', inscription.x - 3, inscription.y - 6, 6, 1);
+  rect(ctx, '#c0f2f4', inscription.x - 3, inscription.y - 4, 4, 1);
   for (const house of houses) drawHouse(ctx, house);
 }
 
@@ -210,22 +228,28 @@ function chest(ctx: CanvasRenderingContext2D, opened: boolean) {
   }
 }
 
+export function cameraOrigin(player: Point): Point {
+  return {
+    x: Math.round(Math.max(0, Math.min(worldSize.x - viewSize.x, player.x - viewSize.x / 2))),
+    y: Math.round(Math.max(0, Math.min(worldSize.y - viewSize.y, player.y - viewSize.y / 2))),
+  };
+}
+
 export function paintFrame(
   ctx: CanvasRenderingContext2D, backdrop: HTMLCanvasElement, player: Point,
-  clues: ReadonlySet<EncounterId>, opened: boolean, time: number, moving: boolean, facing: number,
+  clues: number, opened: boolean, time: number, moving: boolean, facing: number,
 ) {
-  const cameraX = Math.round(Math.max(0, Math.min(worldSize.x - viewSize.x, player.x - viewSize.x / 2)));
-  const cameraY = Math.round(Math.max(0, Math.min(worldSize.y - viewSize.y, player.y - viewSize.y / 2)));
+  const { x: cameraX, y: cameraY } = cameraOrigin(player);
   ctx.drawImage(backdrop, cameraX, cameraY, viewSize.x, viewSize.y, 0, 0, viewSize.x, viewSize.y);
   ctx.save();
   ctx.translate(-cameraX, -cameraY);
-  const figures = [...encounters.map((encounter) => ({ ...encounter, player: false })),
+  const figures = [...encounters.filter((encounter) => 'color' in encounter).map((encounter) => ({ ...encounter, player: false })),
     { ...player, id: null, color: '#def4ff', player: true }].sort((a, b) => a.y - b.y);
-  if (clues.size === encounters.length) chest(ctx, opened);
+  if (clues === encounters.length) chest(ctx, opened);
   for (const figure of figures) {
     const stride = figure.player && moving ? Math.floor(time / 94) % 2 : 0;
     person(ctx, figure.x, figure.y, figure.color, figure.player, stride, figure.player ? facing : 0);
-    if (figure.id && !clues.has(figure.id)) {
+    if (figure.id === 'mira' && clues === 0) {
       const y = figure.y - 31 - Math.floor(time / 350) % 2;
       rect(ctx, '#222749', figure.x - 5, y - 2, 10, 9);
       rect(ctx, '#ffe19a', figure.x - 1, y - 1, 2, 4);

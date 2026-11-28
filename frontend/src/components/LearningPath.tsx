@@ -1,6 +1,6 @@
-import { lazy, Suspense, useState, type CSSProperties } from 'react';
+import type { CSSProperties } from 'react';
 import { Check, Rocket } from 'lucide-react';
-import type { StudyTopic } from '../lib/modules';
+import { getSpaceChapterId, spaceHref, type StudyTopic } from '../lib/modules';
 import { CHAPTER_DAILY_GOAL } from '../lib/streak';
 import { unitPath } from '../lib/studyApi';
 import { StudySummaryPanel } from './StudySummaryPanel';
@@ -8,24 +8,16 @@ import { StudySummaryPanel } from './StudySummaryPanel';
 const stops = [30, 64, 76, 44, 24, 52];
 const progressArc = 'M34 93 A46 46 0 1 1 66 93';
 const planetSurfaces = ['cloud', 'crater', 'rings'];
-const SpaceQuest = lazy(() => import('./space/SpaceQuest'));
-const interpolationTitle = 'introduction to interpolation and polynomial interpolation';
-
-function isInterpolationTitle(title: string) {
-  return title.toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim() === interpolationTitle;
-}
 
 interface LearningPathProps {
   courseId: string;
-  courseTitle: string;
   topics: StudyTopic[];
   recommendedChapterId?: string;
   dailyProgress: ReadonlyMap<string, number>;
   onStart: (id: string) => void;
 }
 
-export function LearningPath({ courseId, courseTitle, topics, recommendedChapterId, dailyProgress, onStart }: LearningPathProps) {
-  const [spaceOpen, setSpaceOpen] = useState(false);
+export function LearningPath({ courseId, topics, recommendedChapterId, dailyProgress, onStart }: LearningPathProps) {
   const chapters = new Map<string, StudyTopic[]>();
   for (const topic of topics) {
     const lessons = chapters.get(topic.chapterId) ?? [];
@@ -34,8 +26,7 @@ export function LearningPath({ courseId, courseTitle, topics, recommendedChapter
   }
 
   const stations = [...chapters.entries()];
-  const spaceChapterId = stations.find(([, lessons]) => isInterpolationTitle(lessons[0].chapterTitle))?.[0]
-    ?? (isInterpolationTitle(courseTitle) ? stations[0]?.[0] : undefined);
+  const spaceChapterId = getSpaceChapterId(courseId, topics);
   return (
     <ol className="learning-path">
       {stations.map(([chapterId, lessons], index) => {
@@ -85,17 +76,10 @@ export function LearningPath({ courseId, courseTitle, topics, recommendedChapter
                   />
                 </div>
                 {chapterId === spaceChapterId && (
-                  <>
-                    <button type="button" onClick={() => setSpaceOpen(true)}
-                      className="mx-auto mt-2 flex cursor-pointer items-center gap-1.5 rounded-xl border border-module-line bg-module-panel px-3 py-1.5 text-xs font-bold text-module hover:bg-module-soft">
-                      <Rocket size={14} aria-hidden="true" /> Take me to space
-                    </button>
-                    {spaceOpen && (
-                      <Suspense fallback={<p role="status">Opening space …</p>}>
-                        <SpaceQuest onClose={() => setSpaceOpen(false)} />
-                      </Suspense>
-                    )}
-                  </>
+                  <a href={spaceHref(courseId)}
+                    className="mx-auto mt-2 flex w-fit items-center gap-1.5 rounded-xl border border-module-line bg-module-panel px-3 py-1.5 text-xs font-bold text-module hover:bg-module-soft">
+                    <Rocket size={14} aria-hidden="true" /> Take me to space
+                  </a>
                 )}
               </div>
             </div>

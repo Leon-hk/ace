@@ -192,9 +192,23 @@ export function moduleHref(id: string) {
   return `#/courses/${id}`;
 }
 
+export function spaceHref(id: string) {
+  return `${moduleHref(id)}/space`;
+}
+
+export function getSpaceChapterId(courseId: string, topics: readonly Pick<StudyTopic, 'chapterTitle' | 'chapterId'>[]) {
+  if (courseId !== demoModuleId) return undefined;
+  return topics.find((topic) => topic.chapterTitle.trim().toLowerCase() === 'prozesse und prozessorverwaltung')?.chapterId;
+}
+
+export function readModuleRoute(hash = window.location.hash) {
+  const match = /^#\/(?:courses|modules)\/([a-z0-9-]+)(\/space)?\/?$/.exec(hash);
+  const id = match?.[1] ?? null;
+  return { moduleId: id === 'operating-systems' ? demoModuleId : id, space: Boolean(match?.[2]) };
+}
+
 export function readModuleId() {
-  const id = /^#\/(?:courses|modules)\/([a-z0-9-]+)\/?$/.exec(window.location.hash)?.[1] ?? null;
-  return id === 'operating-systems' ? demoModuleId : id;
+  return readModuleRoute().moduleId;
 }
 
 function recentCoursesKey(username: string) {

@@ -1,21 +1,17 @@
-.space-quest {
-  inset: 0;
-  width: min(61rem, calc(100% - 1.5rem));
-  max-height: calc(100dvh - 1.5rem);
-  margin: auto;
-  padding: clamp(0.7rem, 2vw, 1.3rem);
-  overflow: auto;
-  border: 1px solid #555569;
-  border-radius: var(--radius-xl);
+.space-page {
+  min-height: 100dvh;
+  padding: clamp(0.7rem, 3vw, 2.5rem);
   color: #e8e6f5;
   background: #17192d;
-  box-shadow: 0 28px 85px #080919b3;
   color-scheme: dark;
 }
 
-.space-quest::backdrop { background: #090b1ae6; }
+.space-quest {
+  width: min(100%, 61rem);
+  margin: 0 auto;
+}
 
-.space-header, .space-header-actions, .space-controls {
+.space-header, .space-header-actions {
   display: flex;
   align-items: center;
   gap: 0.7rem;
@@ -27,15 +23,15 @@
   margin-bottom: 0.75rem;
 }
 
-.space-header h2, .space-message h3 {
-  font: 750 clamp(1.1rem, 3vw, 1.6rem)/1.15 ui-monospace, monospace;
+.space-header h1, .space-message h2 {
+  font: 750 clamp(1.1rem, 3vw, 1.65rem)/1.15 ui-monospace, monospace;
   color: #faf4ff;
 }
 
-.space-header p, .space-keyboard {
+.space-header p {
   margin-top: 0.2rem;
   color: #c1bcd5;
-  font-size: 0.8rem;
+  font-size: 0.9rem;
 }
 
 .space-count {
@@ -44,8 +40,7 @@
   font: 700 0.8rem ui-monospace, monospace;
 }
 
-.space-quest button {
-  cursor: pointer;
+.space-quest :is(button, a, input) {
   padding: 0.45rem 0.7rem;
   border: 1px solid #696282;
   border-radius: var(--radius-lg);
@@ -55,15 +50,15 @@
   font-weight: 700;
 }
 
-.space-quest button:hover:not(:disabled) { background: #413657; }
+.space-quest :is(button, a) { display: inline-block; cursor: pointer; }
+.space-quest .space-close { background: transparent; }
+.space-quest :is(button, a):hover:not(:disabled) { background: #413657; }
 .space-quest button:disabled { opacity: 0.52; cursor: default; }
 
-.space-quest :is(button, canvas):focus-visible {
+.space-quest :is(button, a, input, canvas):focus-visible {
   outline: 2px solid #ffdf91;
   outline-offset: 2px;
 }
-
-.space-close { background: transparent !important; }
 
 .space-map {
   position: relative;
@@ -77,6 +72,7 @@
   width: 100%;
   height: auto;
   image-rendering: pixelated;
+  touch-action: none;
 }
 
 .space-dialog-layer {
@@ -105,36 +101,12 @@
 }
 
 .space-message .space-wrong { color: #ffc0b5; }
-.space-answers { display: grid; gap: 0.3rem; margin-bottom: 0.5rem; }
-.space-answers button { text-align: left; }
+.space-answer { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.55rem; }
+.space-answer input { min-width: 7rem; flex: 1; background: #101329; }
 
-.space-footer { margin-top: 0.75rem; }
-.space-controls { justify-content: space-between; }
-.space-pad { display: flex; gap: 0.25rem; }
-
-.space-pad button {
-  min-width: 2rem;
-  padding-inline: 0.4rem;
-  touch-action: none;
-  user-select: none;
-}
-
-.space-interact kbd {
-  display: inline-block;
-  margin-right: 0.45rem;
-  color: #ffe29e;
-}
-
-.space-clues {
-  margin: 0.55rem 0 0;
-  padding-left: 1rem;
-  list-style: square;
-  color: #e2d7ac;
-  font-size: 0.8rem;
-}
+.space-footer { margin-top: 0.75rem; text-align: center; }
+.space-footer button:not(:disabled) { border-color: #d6ae66; color: #ffe29e; }
 
 @media (max-width: 560px) {
-  .space-keyboard { display: none; }
   .space-message p { font-size: 0.8rem; }
-  .space-answers button { padding-block: 0.22rem; }
 }
