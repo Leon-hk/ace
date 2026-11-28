@@ -12,8 +12,10 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, StringConstraints
 
 from .study_auth import user_session
-from .study_store import StudyStore, key, s3_storage
-from .upload_worker import enqueue, unit_metadata, unit_metadata_prefix, unit_prefix, upload_key
+from .study_store import StudyStore, encode, key, s3_storage
+from .upload_worker import (
+    QUEUE_USER, enqueue, job_key, unit_metadata, unit_metadata_prefix, unit_prefix, upload_key, upload_update,
+)
 
 router = APIRouter(prefix="/api/courses")
 Store = Annotated[StudyStore, Depends(StudyStore)]
@@ -46,7 +48,8 @@ def now():
 
 def course_record(store, user_id, course_id):
     if course_id == "gbs":
-        return {"courseId": "gbs", "title": "Grundlagen Betriebssysteme und Systemsoftware"}
+        custom = store.get(user_id, "COURSE_TITLE#gbs")
+        return {"courseId": "gbs", "title": custom["title"] if custom else "Grundlagen Betriebssysteme und Systemsoftware"}
     course = store.get(user_id, f"COURSE#{course_id}")
     if not course:
         raise HTTPException(404, "Dieser Kurs wurde nicht gefunden.")
@@ -147,6 +150,17 @@ def create_course(body: CourseInput, store: Store, session: Session):
     return course_summary(course)
 
 
+@router.patch("/{course_id}")
+def rename_course(course_id: str, body: CourseInput, store: Store, session: Session):
+    try:
+        store.set_course_title(session["accountId"], course_id, body.title)
+    except ClientError as error:
+        if error.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            raise HTTPException(404, "Dieser Kurs wurde nicht gefunden.") from error
+        raise
+    return {"courseId": course_id, "title": body.title}
+
+
 @router.get("/{course_id}")
 def course_detail(course_id: str, store: Store, session: Session):
     user_id = session["accountId"]
@@ -190,6 +204,8 @@ def persist_upload(store, user_id, course_id, upload_id, filename, path, checksu
 
     def existing_upload():
         existing = store.get(user_id, record_key)
+        if existing and existing["status"] == "deleting":
+            raise HTTPException(409, "Dieser Upload wird gerade gelöscht.")
         if existing and existing["checksum"] != checksum:
             raise HTTPException(409, "Diese Upload-ID gehört bereits zu einer anderen Datei.")
         return existing
@@ -253,6 +269,46 @@ async def upload_pdf(
             persist_upload, store, user_id, course_id, str(upload_id),
             filename, path, checksum.hexdigest(), request.app.state.wake_uploads,
         )
+
+
+@router.delete("/{course_id}/uploads/{upload_id}", status_code=204)
+def delete_upload(course_id: str, upload_id: UUID, store: Store, session: Session):
+    user_id = session["accountId"]
+    course_record(store, user_id, course_id)
+    upload_id = str(upload_id)
+    record_key = upload_key(course_id, upload_id)
+    upload = store.get(user_id, record_key)
+    if not upload:
+        return
+
+    s3, bucket = s3_storage()
+    if upload["status"] != "deleting":
+        transition = upload_update(store, upload, {"status": "deleting"})
+        transition["ConditionExpression"] = "attribute_exists(userId)"
+        try:
+            store.client.transact_write_items(TransactItems=[
+                {"Update": transition},
+                {"Delete": {
+                    "TableName": store.name,
+                    "Key": encode(key(QUEUE_USER, job_key(user_id, course_id, upload_id))),
+                }},
+            ])
+        except ClientError as error:
+            reasons = error.response.get("CancellationReasons") or [{}]
+            if reasons[0].get("Code") != "ConditionalCheckFailed":
+                raise
+        # The worker may have published an outline just before cancellation.
+        upload = store.get(user_id, record_key)
+        if not upload:
+            return
+
+    for field in ("objectKey", "outlineKey"):
+        if upload.get(field):
+            s3.delete_object(Bucket=bucket, Key=upload[field])
+    for prefix in (unit_prefix(course_id, upload_id), unit_metadata_prefix(course_id, upload_id)):
+        for unit in store.query(user_id, prefix):
+            store.delete(user_id, unit["recordKey"])
+    store.delete(user_id, record_key)
 
 
 @router.post("/{course_id}/uploads/{upload_id}/retry", status_code=202)

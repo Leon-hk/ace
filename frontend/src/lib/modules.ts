@@ -1,4 +1,4 @@
-import { reviewXp, updateTopicHlr, type Topic } from './hlr';
+import { updateTopicHlr, type Topic } from './hlr';
 import type { Attempt, Course, CourseDetail, Upload } from './studyApi';
 
 export const demoModuleId = 'gbs';
@@ -16,8 +16,6 @@ export interface StudyModule {
   color: (typeof moduleColors)[number];
   uploads: Upload[];
   attempts: Attempt[];
-  xp: number;
-  streak: number;
 }
 
 function topicId(uploadId: string, unitId: string) {
@@ -51,8 +49,6 @@ export function createModule(course: Course, index: number, detail?: CourseDetai
   const byId = new Map(topics.map((topic) => [topic.id, {
     ...topic, examWeight: topic.examWeight / slides, slideShare: topic.slideShare / slides,
   }]));
-  let xp = 0;
-  let streak = 0;
   for (const attempt of [...attempts].reverse()) {
     const id = topicId(attempt.uploadId, attempt.unitId);
     const topic = byId.get(id);
@@ -64,8 +60,6 @@ export function createModule(course: Course, index: number, detail?: CourseDetai
       if (review.correct) learned.add(review.questionId);
       const { updatedTopic } = updateTopicHlr(progress, review.correct, review.confidence, when);
       progress = { ...progress, ...updatedTopic };
-      xp += reviewXp(review.correct, review.confidence);
-      streak += Number(review.correct);
     }
     byId.set(id, { ...progress, learnedQuestionIds: [...learned], questionCount: attempt.possible });
   }
@@ -77,8 +71,6 @@ export function createModule(course: Course, index: number, detail?: CourseDetai
     color: moduleColors[index % moduleColors.length],
     uploads,
     attempts,
-    xp,
-    streak,
   };
 }
 
@@ -89,4 +81,29 @@ export function moduleHref(id: string) {
 export function readModuleId() {
   const id = /^#\/modules\/([a-z0-9-]+)\/?$/.exec(window.location.hash)?.[1] ?? null;
   return id === 'operating-systems' ? demoModuleId : id;
+}
+
+function recentCoursesKey(username: string) {
+  return `ace.recent-courses.v1:${username}`;
+}
+
+export function readRecentCourses(username: string): string[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(recentCoursesKey(username)) ?? '[]');
+    return Array.isArray(saved) ? saved.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveRecentCourses(username: string, ids: string[]) {
+  try {
+    localStorage.setItem(recentCoursesKey(username), JSON.stringify(ids));
+  } catch {
+    // The current browsing session still keeps its recent course order.
+  }
+}
+
+export function markCourseRecent(ids: string[], id: string | null): string[] {
+  return id && ids[0] !== id ? [id, ...ids.filter((entry) => entry !== id)] : ids;
 }

@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { ArrowRight, Sparkles, Target } from 'lucide-react';
+import { ArrowRight, Target } from 'lucide-react';
 import { StreakIcon } from './AppHeader';
 import { AceBuddy } from './AceBuddy';
 import { AnimatedNumber } from './AnimatedNumber';
@@ -9,12 +9,11 @@ interface LessonCompleteProps {
   topicTitle: string;
   correct: number;
   total: number;
-  xp: number;
   streak: number;
   onDone: () => void;
 }
 
-export function LessonComplete({ topicTitle, correct, total, xp, streak, onDone }: LessonCompleteProps) {
+export function LessonComplete({ topicTitle, correct, total, streak, onDone }: LessonCompleteProps) {
   const perfect = correct === total;
   const message = perfect
     ? `You got every question right in “${topicTitle}”!`
@@ -23,12 +22,6 @@ export function LessonComplete({ topicTitle, correct, total, xp, streak, onDone 
     : `“${topicTitle}” was tough today. You can try this lesson again anytime.`;
 
   const stats = [
-    {
-      label: 'XP earned',
-      node: <AnimatedNumber value={xp} />,
-      icon: <Sparkles className="h-4 w-4 text-module" />,
-      tile: 'bg-module-soft text-module-strong',
-    },
     {
       label: 'Correct',
       node: (
@@ -43,7 +36,7 @@ export function LessonComplete({ topicTitle, correct, total, xp, streak, onDone 
       label: 'Streak',
       node: <AnimatedNumber value={streak} />,
       icon: <StreakIcon />,
-      tile: 'bg-streak-soft text-streak',
+      tile: 'border border-module-line bg-module-panel text-slate-900',
     },
   ];
 
@@ -71,7 +64,7 @@ export function LessonComplete({ topicTitle, correct, total, xp, streak, onDone 
         <AceBuddy mood={perfect ? 'happy' : correct > 0 ? 'idle' : 'sleepy'} message={message} />
       </div>
 
-      <div className="grid w-full grid-cols-3 gap-3">
+      <div className="grid w-full grid-cols-2 gap-3">
         {stats.map((s, i) => (
           <motion.div
             key={s.label}

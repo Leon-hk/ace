@@ -1,11 +1,10 @@
 import { motion } from 'framer-motion';
-import { ArrowRight, Check, X, Zap } from 'lucide-react';
+import { ArrowRight, Check, X } from 'lucide-react';
 import { type HlrUpdateResult } from '../lib/hlr';
 
 interface FeedbackSheetProps {
   result: HlrUpdateResult;
   isCorrect: boolean;
-  xpGain: number;
   explanation: string;
   isLast: boolean;
   pending: boolean;
@@ -43,7 +42,6 @@ const THEMES = {
 export function FeedbackSheet({
   result,
   isCorrect,
-  xpGain,
   explanation,
   isLast,
   pending,
@@ -61,16 +59,6 @@ export function FeedbackSheet({
       className={`fixed inset-x-0 bottom-0 z-40 ${theme.sheet} shadow-[0_-8px_30px_rgba(0,0,0,0.08)]`}
     >
       <div className="relative mx-auto max-w-2xl px-5 pt-5 pb-6">
-        {/* XP-Belohnung steigt über dem Panel auf */}
-        <motion.div
-          initial={{ opacity: 0, y: 0, scale: 0.7 }}
-          animate={{ opacity: [0, 1, 1, 0], y: -46, scale: 1 }}
-          transition={{ duration: 1.4, times: [0, 0.15, 0.7, 1], delay: 0.15 }}
-          className="pointer-events-none absolute -top-2 right-6 flex items-center gap-1 rounded-full bg-module px-3 py-1 text-sm font-extrabold text-white shadow-lg"
-        >
-          <Zap className="h-3.5 w-3.5 fill-white" />+{xpGain} XP
-        </motion.div>
-
         <div className="flex items-start gap-3.5">
           <motion.div
             initial={{ scale: 0, rotate: -40 }}

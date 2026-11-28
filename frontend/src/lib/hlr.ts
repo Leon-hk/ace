@@ -27,11 +27,6 @@ export interface HlrUpdateResult {
   diagnosis: 'mastered' | 'lucky_guess' | 'critical_gap' | 'needs_review';
 }
 
-export function reviewXp(correct: boolean, confidence: Confidence) {
-  if (!correct) return 5;
-  return confidence === 'sure' ? 35 : 20;
-}
-
 // Duolingo Half-Life Regression: p = 2^(-delta_t / h)
 export function getRecallProbability(topic: Topic, simulatedNow: number): number {
   if (topic.lastPracticed === 0) return 0;

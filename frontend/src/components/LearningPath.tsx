@@ -3,6 +3,7 @@ import { Check, Coffee, Flag, Lightbulb, Puzzle, RotateCcw } from 'lucide-react'
 import { isReviewDue, type Topic } from '../lib/hlr';
 
 const stops = [30, 64, 76, 44, 24, 52];
+const progressArc = 'M34 93 A46 46 0 1 1 66 93';
 const chapterIcons = [Lightbulb, Coffee, Puzzle, Flag];
 
 interface LearningPathProps {
@@ -42,9 +43,9 @@ export function LearningPath({ topics, recommendedId, now, onStart }: LearningPa
               {recommended && <span className="lesson-callout">{reviewDue ? 'Review next' : 'Practice next'}</span>}
               <span className={`lesson-disc ${recommended ? 'lesson-disc--recommended' : ''}`}>
                 <svg className="lesson-ring" viewBox="0 0 100 100" aria-hidden="true">
-                  <circle className="lesson-ring-track" cx="50" cy="50" r="46" pathLength="100" />
+                  <path className="lesson-ring-track" d={progressArc} />
                   {progress > 0 && (
-                    <circle className="lesson-ring-progress" cx="50" cy="50" r="46" pathLength="100" strokeDasharray={`${progress} 100`} />
+                    <path className="lesson-ring-progress" d={progressArc} pathLength="100" strokeDasharray={`${progress} 100`} />
                   )}
                 </svg>
                 <ChapterIcon aria-hidden="true" size={32} strokeWidth={2.2} />

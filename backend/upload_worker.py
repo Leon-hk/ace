@@ -34,10 +34,14 @@ def unit_metadata_prefix(course_id, upload_id=""):
     return f"{prefix}{upload_id}#" if upload_id else prefix
 
 
+def job_key(user_id, course_id, upload_id):
+    return f"JOB#{user_id}#{course_id}#{upload_id}"
+
+
 def enqueue(store, upload, *, retry=False):
     user_id = upload["userId"]
     job = {
-        **key(QUEUE_USER, f"JOB#{user_id}#{upload['courseId']}#{upload['uploadId']}"),
+        **key(QUEUE_USER, job_key(user_id, upload["courseId"], upload["uploadId"])),
         "owner": user_id,
         "uploadKey": upload["recordKey"],
         "leaseUntil": 0,
@@ -176,7 +180,12 @@ def process_upload(store, job, token, stopped, write_lock):
                 Bucket=bucket, Key=outline_key,
                 Body=json.dumps(outline, ensure_ascii=False).encode(), ContentType="application/json",
             )
-            update({"outlineKey": outline_key})
+            try:
+                update({"outlineKey": outline_key})
+            except LeaseLost:
+                # A deleted or reassigned job cannot publish its temporary outline.
+                s3.delete_object(Bucket=bucket, Key=outline_key)
+                raise
 
         completed = {
             entry["unit"]["unit_id"]: entry["unit"]

@@ -7,7 +7,7 @@ export type UnitRef = { unitId: string; title: string; slideRange: string; quest
 export type Upload = {
   uploadId: string;
   filename: string;
-  status: 'queued' | 'processing' | 'ready' | 'failed';
+  status: 'queued' | 'processing' | 'ready' | 'failed' | 'deleting';
   error?: string;
   units?: UnitRef[];
 };
@@ -64,6 +64,10 @@ export function errorMessage(error: unknown) {
 
 export function coursePath(id: string) {
   return `/courses/${encodeURIComponent(id)}`;
+}
+
+export function renameCourse(id: string, title: string): Promise<Course> {
+  return api<Course>(coursePath(id), { ...post({ title }), method: 'PATCH' });
 }
 
 export function unitPath(courseId: string, uploadId: string, unitId: string) {

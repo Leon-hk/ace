@@ -85,5 +85,16 @@ class StudyStore:
             "ConditionExpression": "attribute_not_exists(userId)",
         }
 
+    def set_course_title(self, user_id, course_id, title):
+        shared = course_id == "gbs"
+        record_key = "COURSE_TITLE#gbs" if shared else f"COURSE#{course_id}"
+        return self.client.update_item(
+            TableName=self.name,
+            Key=encode(key(user_id, record_key)),
+            UpdateExpression="SET title = :title",
+            ExpressionAttributeValues=encode({":title": title}),
+            **({} if shared else {"ConditionExpression": "attribute_exists(userId)"}),
+        )
+
     def delete(self, user_id, record_key):
         self.client.delete_item(TableName=self.name, Key=encode(key(user_id, record_key)))
