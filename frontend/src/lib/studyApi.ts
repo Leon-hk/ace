@@ -1,8 +1,10 @@
 import type { Confidence } from './hlr';
+import { isDevSandbox } from './studyClock';
 
 export type Account = { username: string };
 export type Course = { courseId: string; title: string };
-export type UnitRef = { unitId: string; title: string; slideRange: string; questionCount?: number };
+export type SubtopicRef = { title: string; questionIds: string[] };
+export type UnitRef = { unitId: string; title: string; slideRange: string; questionCount?: number; subtopics?: SubtopicRef[] };
 
 export type Upload = {
   uploadId: string;
@@ -12,7 +14,7 @@ export type Upload = {
   units?: UnitRef[];
 };
 
-export type Review = { questionId: string; correct: boolean; confidence: Confidence };
+export type Review = { questionId: string; correct: boolean; confidence: Confidence; subtopic?: string };
 export type Attempt = {
   attemptId: string;
   uploadId: string;
@@ -28,7 +30,7 @@ export type Attempt = {
 export type CourseDetail = Course & { uploads: Upload[]; attempts: Attempt[] };
 export type Unit = UnitRef & {
   summary: string;
-  questions: { id: string; question: string; options: string[] }[];
+  questions: { id: string; question: string; options: string[]; subtopic?: string }[];
 };
 export type AnswerIssue = {
   quote: string;
@@ -54,7 +56,9 @@ export class ApiError extends Error {
 }
 
 export async function api<T>(path: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(`/api${path}`, options);
+  const response = import.meta.env.DEV && isDevSandbox()
+    ? (await import('../dev/sandboxApi')).sandboxFetch(path, options)
+    : await fetch(`/api${path}`, options);
   if (!response.ok) {
     const body = await response.json().catch(() => null);
     throw new ApiError(typeof body?.detail === 'string' ? body.detail : 'The course server could not complete the request.', response.status);

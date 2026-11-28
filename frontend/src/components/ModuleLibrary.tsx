@@ -13,8 +13,7 @@ interface ModuleLibraryProps {
 }
 
 function ModuleProgress({ module }: { module: StudyModule }) {
-  const { learned, total, percentage } = getModuleProgress(module);
-  const label = total ? `${learned}/${total} questions correct` : 'No questions yet';
+  const { percentage } = getModuleProgress(module);
 
   return (
     <span className="mt-4 block">
@@ -26,12 +25,10 @@ function ModuleProgress({ module }: { module: StudyModule }) {
         role="progressbar"
         aria-label="Overall module progress"
         aria-valuenow={percentage}
-        aria-valuetext={`${percentage}%, ${label}`}
         className="mt-1.5 block h-2 overflow-hidden rounded-full bg-module/20"
       >
         <span className="block h-full rounded-full bg-module motion-safe:transition-[width]" style={{ width: `${percentage}%` }} />
       </span>
-      <span className="mt-1.5 block text-xs tabular-nums text-module-muted">{label}</span>
     </span>
   );
 }
@@ -48,39 +45,42 @@ export function ModuleLibrary({ modules, onCreateModule, onRenameModule }: Modul
       <p className="mt-3 text-sm text-module-muted">Choose a module to open its learning path.</p>
 
       <div className="mt-8 grid gap-4 sm:grid-cols-2">
-        {modules.map((module) => (
-          <div key={module.id} data-theme={module.color} className="relative">
-            <a
-              href={moduleHref(module.id)}
-              className={`${cardLayout} h-full border-module-line bg-module-soft pb-12 sm:pb-12 text-module-ink hover:border-module`}
-            >
-              <span className={`${iconLayout} bg-module`}>
-                <Layers aria-hidden="true" size={22} />
-              </span>
-              <span className="min-w-0 flex-1">
-                {module.id === demoModuleId && <span className="mb-1 block text-xs font-bold text-module">GBS · Shared course</span>}
-                <span className="block break-words text-lg font-extrabold leading-tight">{module.courseTitle}</span>
-                <span className="mt-2 block text-sm text-module-muted">
-                  {module.topics.length} {module.topics.length === 1 ? 'chapter' : 'chapters'}
+        {modules.map((module) => {
+          const chapterCount = new Set(module.topics.map(({ chapterId }) => chapterId)).size;
+          return (
+            <div key={module.id} data-theme={module.color} className="relative">
+              <a
+                href={moduleHref(module.id)}
+                className={`${cardLayout} h-full border-module-line bg-module-soft pb-12 sm:pb-12 text-module-ink hover:border-module`}
+              >
+                <span className={`${iconLayout} bg-module`}>
+                  <Layers aria-hidden="true" size={22} />
                 </span>
-                <ModuleProgress module={module} />
-                {module.uploads.some(isPending) && (
-                  <span className="mt-3 block" role="status"><ProcessingIndicator /></span>
-                )}
-              </span>
-              <ArrowRight aria-hidden="true" size={19} className="mt-2 shrink-0 text-module" />
-            </a>
-            <button
-              type="button"
-              onClick={() => onRenameModule(module)}
-              aria-label={`Edit ${module.courseTitle}`}
-              title="Edit module"
-              className="absolute right-3 bottom-3 grid size-9 cursor-pointer place-items-center rounded-lg text-module hover:bg-module-panel"
-            >
-              <Pencil aria-hidden="true" size={16} />
-            </button>
-          </div>
-        ))}
+                <span className="min-w-0 flex-1">
+                  {module.id === demoModuleId && <span className="mb-1 block text-xs font-bold text-module">GBS · Shared course</span>}
+                  <span className="block break-words text-lg font-extrabold leading-tight">{module.courseTitle}</span>
+                  <span className="mt-2 block text-sm text-module-muted">
+                    {chapterCount} {chapterCount === 1 ? 'chapter' : 'chapters'}
+                  </span>
+                  <ModuleProgress module={module} />
+                  {module.uploads.some(isPending) && (
+                    <span className="mt-3 block" role="status"><ProcessingIndicator /></span>
+                  )}
+                </span>
+                <ArrowRight aria-hidden="true" size={19} className="mt-2 shrink-0 text-module" />
+              </a>
+              <button
+                type="button"
+                onClick={() => onRenameModule(module)}
+                aria-label={`Edit ${module.courseTitle}`}
+                title="Edit module"
+                className="absolute right-3 bottom-3 grid size-9 cursor-pointer place-items-center rounded-lg text-module hover:bg-module-panel"
+              >
+                <Pencil aria-hidden="true" size={16} />
+              </button>
+            </div>
+          );
+        })}
         <button
           type="button"
           onClick={onCreateModule}

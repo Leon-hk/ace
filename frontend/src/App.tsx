@@ -4,7 +4,7 @@ import { ArrowRight, ChevronDown, Trash2 } from 'lucide-react';
 import {
   type Confidence,
   type HlrUpdateResult,
-  getExamReadiness,
+  type Question,
   updateTopicHlr,
 } from './lib/hlr';
 import { AceBuddy, type BuddyMood } from './components/AceBuddy';
@@ -21,10 +21,11 @@ import { ModuleLibrary } from './components/ModuleLibrary';
 import { DeleteConfirmationDialog } from './components/DeleteConfirmationDialog';
 import { RenameModuleDialog } from './components/RenameModuleDialog';
 import { ProcessingIndicator } from './components/ProcessingIndicator';
-import { availableQuestions, scheduleReview } from './lib/cardScheduling';
-import { getDailyStreak, type DailyStreak } from './lib/streak';
+import { availableQuestions, scheduleReview, solvedInCurrentPass } from './lib/cardScheduling';
+import { studyNow, useStudyClock } from './lib/studyClock';
+import { CHAPTER_DAILY_GOAL, getChapterDailyProgress, getDailyStreak, type DailyStreak } from './lib/streak';
 import { SignIn } from './components/SignIn';
-import { createModule, demoModuleId, getRecommendedTopic, markCourseRecent, moduleHref, readModuleId, readRecentCourses, saveRecentCourses, type StudyModule, type StudyTopic } from './lib/modules';
+import { createModule, demoModuleId, getModuleRecall, getRecommendedChapter, markCourseRecent, moduleHref, readModuleId, readRecentCourses, saveRecentCourses, type StudyModule, type StudyTopic } from './lib/modules';
 import {
   api, ApiError, coursePath, errorMessage, isPending, post, unitPath,
   type Account, type AnswerFeedback, type Attempt, type Course, type CourseDetail, type Unit, type Upload,
@@ -89,14 +90,9 @@ export default function App() {
 function Library({ account, onSignedOut }: { account: Account; onSignedOut: () => void }) {
   const [courses, setCourses] = useState<Course[] | null>(null);
   const [details, setDetails] = useState<Record<string, CourseDetail>>({});
-  const [streakNow, setStreakNow] = useState(() => Date.now());
-  const attempts = useMemo(() => Object.values(details).flatMap((detail) => detail.attempts), [details]);
-  const streak = useMemo(() => getDailyStreak(attempts, streakNow), [attempts, streakNow]);
+  const [streakNow, setStreakNow] = useStudyClock(30_000);
+  const streak = useMemo(() => getDailyStreak(Object.values(details), streakNow), [details, streakNow]);
 
-  useEffect(() => {
-    const timer = window.setInterval(() => setStreakNow(Date.now()), 30_000);
-    return () => window.clearInterval(timer);
-  }, []);
   const [moduleId, setModuleId] = useState(readModuleId);
   const [recentCourses, setRecentCourses] = useState(() => markCourseRecent(readRecentCourses(account.username), readModuleId()));
 
@@ -298,15 +294,20 @@ function Library({ account, onSignedOut }: { account: Account; onSignedOut: () =
   }
 
   function scoreSaved(courseId: string, attempt: Attempt) {
-    const now = Date.now();
-    const before = getDailyStreak(attempts, now);
-    const after = getDailyStreak([...attempts, attempt], now);
+    const now = studyNow();
+    const detail = details[courseId];
+    if (!detail) return null;
+    const updated = {
+      ...detail, attempts: [attempt, ...detail.attempts.filter((item) => item.attemptId !== attempt.attemptId)],
+    };
+    const before = getDailyStreak(Object.values(details), now);
+    const after = getDailyStreak(Object.values({ ...details, [courseId]: updated }), now);
     setStreakNow(now);
     setDetails((current) => {
-      const detail = current[courseId];
-      if (!detail) return current;
-      const attempts = [attempt, ...detail.attempts.filter((item) => item.attemptId !== attempt.attemptId)];
-      return { ...current, [courseId]: { ...detail, attempts } };
+      const existing = current[courseId];
+      if (!existing) return current;
+      const attempts = [attempt, ...existing.attempts.filter((item) => item.attemptId !== attempt.attemptId)];
+      return { ...current, [courseId]: { ...existing, attempts } };
     });
     return !before.practicedToday && after.practicedToday ? after.days : null;
   }
@@ -410,17 +411,19 @@ interface StudyPageProps {
   onSaved: (attempt: Attempt) => number | null;
 }
 
-type Lesson = { topic: StudyTopic; summary: string; path: string; sessionId: string };
+type Lesson = {
+  topic: StudyTopic;
+  bank: Question[];
+  solved: Set<string>;
+  summary: string;
+  path: string;
+  sessionId: string;
+};
 
 function StudyPage({ studyModule, streak, retrying, deleting, onDelete, onRetry, onSynced, onSaved }: StudyPageProps) {
   const { courseTitle, topics } = studyModule;
   const processing = studyModule.uploads.some(isPending);
-  const [now, setNow] = useState(() => Date.now());
-
-  useEffect(() => {
-    const clock = window.setInterval(() => setNow(Date.now()), 5_000);
-    return () => window.clearInterval(clock);
-  }, []);
+  const [now, setNow] = useStudyClock(5_000);
 
   const [lesson, setLesson] = useState<Lesson | null>(null);
   const [loadingLesson, setLoadingLesson] = useState(false);
@@ -442,33 +445,24 @@ function StudyPage({ studyModule, streak, retrying, deleting, onDelete, onRetry,
   const [sessionDone, setSessionDone] = useState(false);
   const [celebratedStreak, setCelebratedStreak] = useState<number | null>(null);
 
-  useEffect(() => {
-    if (celebratedStreak === null) return;
-    const timeout = window.setTimeout(() => setCelebratedStreak(null), 2000);
-    return () => window.clearTimeout(timeout);
-  }, [celebratedStreak]);
   const [pending, setPending] = useState(false);
   const [saveError, setSaveError] = useState('');
   const requestRef = useRef<AbortController | null>(null);
   const celebrationForSession = useRef<number | null>(null);
-  const submission = useRef<{ id: string; answer: string; confidence: Confidence } | null>(null);
+  const submission = useRef<{ id: string; answer: string; confidence: Confidence; completeIfCorrect: boolean; refillOnCorrect: boolean } | null>(null);
 
   useEffect(() => () => requestRef.current?.abort(), []);
 
-  const examReadiness = useMemo(() => getExamReadiness(topics, now), [topics, now]);
+  const examReadiness = useMemo(() => getModuleRecall(studyModule, now), [studyModule, now]);
 
-  const recommendedTopic = getRecommendedTopic(studyModule, now);
+  const chapterDailyProgress = useMemo(() => getChapterDailyProgress(studyModule.attempts, now), [studyModule.attempts, now]);
+  const recommendedTopic = getRecommendedChapter(studyModule, chapterDailyProgress, now);
 
   const activeTopic = lesson?.topic;
   const currentQuestion = activeTopic?.questions[questionIndex];
   const dashboardBuddy: { mood: BuddyMood; message: string } = recommendedTopic
-    ? { mood: 'happy', message: `“${recommendedTopic.title}” has cards ready to practice.` }
-    : {
-      mood: 'idle',
-      message: topics.length
-        ? 'You’re caught up! Come back to practice when more cards are available.'
-        : 'Your learning path will appear here when your study material is ready.',
-    };
+    ? { mood: 'happy', message: `Want to practice “${recommendedTopic.chapterTitle}” next?` }
+    : { mood: 'idle', message: 'Your learning path will appear here when your study material is ready.' };
 
   function resetQuestion() {
     submission.current = null;
@@ -480,9 +474,9 @@ function StudyPage({ studyModule, streak, retrying, deleting, onDelete, onRetry,
     setSaveError('');
   }
 
-  async function startSession(topicId: string) {
+  async function startSession(chapterId: string) {
     if (loadingLesson) return;
-    const topic = topics.find((entry) => entry.id === topicId);
+    const topic = topics.find((entry) => entry.chapterId === chapterId);
     if (!topic) return;
     setLoadingLesson(true);
     setLessonError('');
@@ -497,27 +491,38 @@ function StudyPage({ studyModule, streak, retrying, deleting, onDelete, onRetry,
       ]);
       if (request.signal.aborted) return;
       onSynced(detail);
-      const freshTopic = createModule(detail, 0, detail).topics.find((entry) => entry.id === topicId);
-      if (!freshTopic) {
+      const startedAt = studyNow();
+      setNow(startedAt);
+      const freshModule = createModule(detail, 0, detail);
+      const lessons = freshModule.topics.filter((entry) => entry.chapterId === chapterId);
+      if (!lessons.length) {
         setLessonError('This chapter is no longer available.');
         return;
       }
-      if (!unit.questions.length) {
+      const cards = Object.assign(Object.create(null), ...lessons.map((entry) => entry.cards)) as StudyTopic['cards'];
+      const subtopicProgress = new Map(lessons.flatMap((entry) => [...entry.subtopicProgress]));
+      const subtopicByQuestion = new Map(lessons.flatMap((entry) => entry.subtopics.flatMap(({ title, questionIds }) =>
+        questionIds.map((id) => [id, title] as const))));
+      const questions = unit.questions.map((question) => ({
+        id: question.id,
+        prompt: question.question,
+        options: question.options,
+        subtopic: question.subtopic ?? subtopicByQuestion.get(question.id) ?? unit.title,
+      }));
+      if (!questions.length) {
         setLessonError('This chapter has no practice questions yet.');
         return;
       }
-      const questions = unit.questions.map((question) => ({
-        id: question.id, prompt: question.question, options: question.options,
-      }));
-      const startedAt = Date.now();
-      setNow(startedAt);
-      const queue = availableQuestions(questions, freshTopic.cards, startedAt);
+      const solved = solvedInCurrentPass(detail.attempts, chapterId, questions, startedAt);
+      const queue = availableQuestions(questions, cards, startedAt, subtopicProgress, solved);
       if (!queue.length) {
-        setLessonNotice(`No cards are due in “${topic.title}”.`);
+        setLessonNotice(`No cards are ready in “${topic.chapterTitle}” right now. Try another chapter or come back in a bit.`);
         return;
       }
       setLesson({
-        topic: { ...freshTopic, questions: queue, questionCount: questions.length },
+        topic: { ...lessons[0], cards, subtopicProgress, questions: queue, questionCount: questions.length },
+        bank: questions,
+        solved,
         summary: typeof unit.summary === 'string' ? unit.summary : '',
         path,
         sessionId: crypto.randomUUID(),
@@ -550,8 +555,16 @@ function StudyPage({ studyModule, streak, retrying, deleting, onDelete, onRetry,
     if (!answer) return;
     const schedulingConfidence = confidence ?? 'unsure';
     if (submission.current?.answer !== answer || submission.current.confidence !== schedulingConfidence) {
-      submission.current = { id: crypto.randomUUID(), answer, confidence: schedulingConfidence };
+      const correctToday = getChapterDailyProgress(studyModule.attempts, studyNow()).get(lesson.topic.chapterId) ?? 0;
+      const lastInQueue = questionIndex + 1 === lesson.topic.questions.length;
+      const closesPass = !lesson.solved.has(currentQuestion.id) && lesson.solved.size + 1 === lesson.bank.length;
+      submission.current = {
+        id: crypto.randomUUID(), answer, confidence: schedulingConfidence,
+        completeIfCorrect: correctToday === CHAPTER_DAILY_GOAL - 1,
+        refillOnCorrect: lastInQueue && questionIndex + 1 < CHAPTER_DAILY_GOAL && closesPass,
+      };
     }
+    const submitted = submission.current;
     setPending(true);
     setSaveError('');
     try {
@@ -559,10 +572,12 @@ function StudyPage({ studyModule, streak, retrying, deleting, onDelete, onRetry,
         questionId: currentQuestion.id,
         answer,
         review: {
-          reviewId: submission.current.id,
+          reviewId: submitted.id,
           sessionId: lesson.sessionId,
           confidence: schedulingConfidence,
-          sessionComplete: questionIndex + 1 === lesson.topic.questions.length,
+          sessionComplete: !submitted.refillOnCorrect && questionIndex + 1 === lesson.topic.questions.length,
+          completeIfCorrect: submitted.completeIfCorrect,
+          completeIfIncorrect: submitted.refillOnCorrect,
         },
       }));
       const saved = feedback.reviewAttempt;
@@ -570,13 +585,26 @@ function StudyPage({ studyModule, streak, retrying, deleting, onDelete, onRetry,
       const answeredAt = Date.parse(saved.completedAt);
       const result = updateTopicHlr(lesson.topic, feedback.correct, schedulingConfidence, answeredAt);
       const card = scheduleReview(lesson.topic.cards[currentQuestion.id], feedback.correct, schedulingConfidence, answeredAt);
-      celebrationForSession.current = onSaved(saved);
-      setNow(Date.now());
-      setLesson({ ...lesson, topic: {
-        ...lesson.topic,
-        ...result.updatedTopic,
-        cards: { ...lesson.topic.cards, [currentQuestion.id]: card },
-      } });
+      celebrationForSession.current = onSaved(saved) ?? celebrationForSession.current;
+      setNow(studyNow());
+      const cards = { ...lesson.topic.cards, [currentQuestion.id]: card };
+      const solved = new Set(lesson.solved);
+      if (feedback.correct) {
+        solved.add(currentQuestion.id);
+        if (solved.size === lesson.bank.length) solved.clear();
+      }
+      let questions = lesson.topic.questions;
+      if (saved.sessionComplete) {
+        questions = questions.slice(0, questionIndex + 1);
+      } else if (submitted.refillOnCorrect && feedback.correct) {
+        const remaining = CHAPTER_DAILY_GOAL - questionIndex - 1;
+        const next = availableQuestions(lesson.bank, cards, answeredAt, lesson.topic.subtopicProgress, solved, remaining);
+        if (next.length > 1 && next[0].id === currentQuestion.id) {
+          [next[0], next[1]] = [next[1], next[0]];
+        }
+        questions = [...questions, ...next];
+      }
+      setLesson({ ...lesson, solved, topic: { ...lesson.topic, ...result.updatedTopic, cards, questions } });
       setLastResult(result);
       setLastFeedback(feedback);
       if (feedback.correct) setSessionCorrect((correct) => correct + 1);
@@ -613,9 +641,11 @@ function StudyPage({ studyModule, streak, retrying, deleting, onDelete, onRetry,
           /* ================= LEKTION GESCHAFFT ================= */
           <LessonComplete
             key="complete"
-            topicTitle={activeTopic.title}
+            topicTitle={activeTopic.chapterTitle}
             correct={sessionCorrect}
             total={totalQuestions}
+            chapterGoalMet={(chapterDailyProgress.get(activeTopic.chapterId) ?? 0) >= CHAPTER_DAILY_GOAL}
+            streakIncreased={celebrationForSession.current !== null}
             streak={streak.days}
             onDone={leaveSession}
           />
@@ -665,7 +695,7 @@ function StudyPage({ studyModule, streak, retrying, deleting, onDelete, onRetry,
               }
               message={
                 !lastResult
-                  ? `Answer the question for “${activeTopic.title}”. You can also rate your confidence.`
+                  ? `Answer the question for “${activeTopic.chapterTitle}”. You can also rate your confidence.`
                   : lastResult.diagnosis === 'critical_gap'
                   ? `You felt sure about that answer. We’ll review this topic sooner.`
                   : lastResult.diagnosis === 'lucky_guess'
@@ -812,7 +842,7 @@ function StudyPage({ studyModule, streak, retrying, deleting, onDelete, onRetry,
                 <p className="mb-2 text-sm font-bold text-module">{courseTitle}</p>
                 <h1 id="path-title" className="text-4xl font-black tracking-tight text-module-ink sm:text-5xl">Your learning path</h1>
                 {topics.length > 0 && (
-                  <p className="mt-3 text-sm text-module-muted">Choose a lesson to practice, or start with ACE’s recommendation.</p>
+                  <p className="mt-3 text-sm text-module-muted">Choose a chapter to practice, or start with ACE’s recommendation.</p>
                 )}
               </div>
               <AceBuddy {...dashboardBuddy} playful />
@@ -841,8 +871,9 @@ function StudyPage({ studyModule, streak, retrying, deleting, onDelete, onRetry,
                 {lessonError && <p role="alert" className="mb-4 text-sm text-rose-700">{lessonError}</p>}
                 {lessonNotice && <p role="status" className="mb-4 rounded-xl bg-module-soft p-3 text-sm text-module-ink">{lessonNotice}</p>}
                 {topics.length > 0 ? (
-                  <LearningPath topics={topics} recommendedId={recommendedTopic?.id} now={now}
-                    onStart={(topicId) => void startSession(topicId)} />
+                  <LearningPath topics={topics} recommendedChapterId={recommendedTopic?.chapterId}
+                    dailyProgress={chapterDailyProgress}
+                    onStart={(chapterId) => void startSession(chapterId)} />
                 ) : <p className="pb-10 text-sm text-module-muted">Upload a PDF to create chapters for this course.</p>}
               </div>
             </div>}
@@ -872,7 +903,7 @@ function StudyPage({ studyModule, streak, retrying, deleting, onDelete, onRetry,
       )}
     </AnimatePresence>
     <AnimatePresence>
-      {celebratedStreak !== null && <StreakCelebration key={celebratedStreak} streak={celebratedStreak} />}
+      {celebratedStreak !== null && <StreakCelebration key={celebratedStreak} streak={celebratedStreak} onDismiss={() => setCelebratedStreak(null)} />}
     </AnimatePresence>
 
     </>

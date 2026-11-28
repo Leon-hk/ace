@@ -1,4 +1,3 @@
-import re
 from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
@@ -11,11 +10,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field, StringConstraints
 
+from .curriculum_units import question_subtopic, quiz_questions, unit_metadata
 from .free_text_grading import GradingUnavailable, cached_assessment, grade_prefix
 from .study_auth import user_session
 from .study_store import StudyStore, encode, key, s3_storage
 from .upload_worker import (
-    QUEUE_USER, enqueue, job_key, unit_metadata, unit_metadata_prefix, unit_prefix, upload_key, upload_update,
+    QUEUE_USER, enqueue, job_key, unit_metadata_prefix, unit_prefix, upload_key, upload_update,
 )
 
 router = APIRouter(prefix="/api/courses")
@@ -42,6 +42,8 @@ class ReviewSubmission(BaseModel):
     sessionId: UUID
     confidence: Confidence = "unsure"
     sessionComplete: bool = False
+    completeIfCorrect: bool = False
+    completeIfIncorrect: bool = False
 
 
 class QuestionCheck(BaseModel):
@@ -105,26 +107,6 @@ def read_unit(store, user_id, course_id, upload_id, unit_id):
             if row:
                 return row["unit"]
     raise HTTPException(404, "Diese Lerneinheit wurde nicht gefunden.")
-
-
-def correct_option(question):
-    options = question["options"]
-    expected = " ".join(question["correct_answer"].split()).casefold()
-    for index, option in enumerate(options):
-        if " ".join(option.split()).casefold() == expected:
-            return index
-    if re.fullmatch(r"[a-z][.)]?", expected):
-        index = ord(expected[0]) - ord("a")
-        if index < len(options):
-            return index
-    return None
-
-
-def quiz_questions(unit):
-    for question in unit["questions"]:
-        index = correct_option(question) if question["options"] else None
-        if index is not None or not question["options"]:
-            yield question, index
 
 
 def grade_question(question, index, answer):
@@ -229,6 +211,17 @@ def course_detail(course_id: str, store: Store, session: Session):
                 ready_units[upload_id].append(entry["summary"])
         for units in ready_units.values():
             units.sort(key=lambda unit: int(unit["slideRange"].split("-", 1)[0]))
+    for upload in uploads:
+        if upload["status"] != "ready":
+            continue
+        for index, summary in enumerate(upload.get("units", [])):
+            if "subtopics" in summary:
+                continue
+            record = store.get(
+                user_id, unit_prefix(course_id, upload["uploadId"]) + summary["unitId"],
+            )
+            if record and "unit" in record:
+                upload["units"][index] = unit_metadata(record["unit"])
     uploads.sort(key=lambda upload: upload["createdAt"], reverse=True)
     if course_id == "gbs":
         demo = gbs_curriculum(store)
@@ -394,7 +387,7 @@ def get_unit(course_id: str, upload_id: str, unit_id: str, store: Store, session
     questions = []
     for question, index in quiz_questions(unit):
         preview = {name: question[name] for name in ("id", "question", "options")}
-        questions.append(preview)
+        questions.append({**preview, "subtopic": question_subtopic(unit, question)})
     return {**unit_metadata(unit), "questionCount": len(questions), "summary": unit["compact_summary"], "questions": questions}
 
 
@@ -403,19 +396,21 @@ def check_question(
     course_id: str, upload_id: str, unit_id: str, body: QuestionCheck,
     store: Store, session: Session,
 ):
-    unit = read_unit(store, session["accountId"], course_id, upload_id, unit_id)
+    user_id = session["accountId"]
+    unit = read_unit(store, user_id, course_id, upload_id, unit_id)
+    review = body.review
+    if review:
+        attempt_id = str(review.reviewId)
+        record_key = f"ATTEMPT#{course_id}#{attempt_id}"
     for question, index in quiz_questions(unit):
         if question["id"] == body.questionId:
             if not body.answer.strip():
                 raise HTTPException(422, "Bitte beantworte die Frage.")
-            grade = grade_answer(store, session["accountId"], course_id, upload_id, unit_id, question, index, body.answer)
+            grade = grade_answer(store, user_id, course_id, upload_id, unit_id, question, index, body.answer)
             result = {**grade, "correctIndex": index}
-            if body.review:
-                review = body.review
-                attempt_id = str(review.reviewId)
-                user_id = session["accountId"]
+            if review:
                 attempt = persist_attempt(store, user_id, course_id, {
-                    **key(user_id, f"ATTEMPT#{course_id}#{attempt_id}"),
+                    **key(user_id, record_key),
                     "attemptId": attempt_id,
                     "uploadId": upload_id,
                     "unitId": unit_id,
@@ -426,11 +421,14 @@ def check_question(
                     "selfMarked": [],
                     "reviews": [{
                         "questionId": body.questionId,
+                        "subtopic": question_subtopic(unit, question),
                         "correct": grade["correct"],
                         "confidence": review.confidence,
                     }],
                     "sessionId": str(review.sessionId),
-                    "sessionComplete": review.sessionComplete,
+                    "sessionComplete": review.sessionComplete or (
+                        review.completeIfCorrect if grade["correct"] else review.completeIfIncorrect
+                    ),
                 })
                 result["reviewAttempt"] = attempt_summary(attempt)
             return result
@@ -504,7 +502,15 @@ def persist_attempt(store, user_id, course_id, attempt):
         if not existing or any(
             existing.get(name) != attempt.get(name)
             for name in ("uploadId", "unitId", "answers", "selfMarked", "sessionId", "sessionComplete")
-        ) or existing.get("reviews", []) != attempt.get("reviews", []):
+        ) or review_identity(existing) != review_identity(attempt):
             raise HTTPException(409, "Diese Versuchs-ID wurde bereits verwendet.") from error
         attempt = existing
     return attempt
+
+
+
+def review_identity(attempt):
+    return [
+        {field: review[field] for field in ("questionId", "correct", "confidence")}
+        for review in attempt.get("reviews", [])
+    ]

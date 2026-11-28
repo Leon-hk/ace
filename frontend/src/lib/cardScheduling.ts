@@ -1,4 +1,7 @@
 import type { Confidence, Question } from './hlr';
+import { attemptChapterId, CHAPTER_DAILY_GOAL, localCalendarDay } from './streak';
+import type { Attempt } from './studyApi';
+import { subtopicRecall, type SubtopicProgress } from './subtopicScheduling';
 
 const MINUTE = 60_000;
 
@@ -22,8 +25,8 @@ function startOfDayAfter(timestamp: number, days: number): number {
 }
 
 export function scheduleReview(previous: CardProgress | undefined, correct: boolean, confidence: Confidence, now: number): CardProgress {
-  // Ignore duplicate reviews on the calendar day the card was answered correctly.
-  if (previous?.lastCorrectAt !== undefined && now < startOfDayAfter(previous.lastCorrectAt, 1)) return previous;
+  // Extra successful reviews on the same day do not extend the spaced interval.
+  if (correct && previous?.known && previous.lastCorrectAt !== undefined && now < startOfDayAfter(previous.lastCorrectAt, 1)) return previous;
 
   const difficulty = previous?.difficulty ?? 0;
   if (!correct) {
@@ -56,8 +59,71 @@ export function getChapterSchedule(cards: CardSchedule, total: number, now: numb
   return { due, newCount: Math.max(0, total - reviewed.length) };
 }
 
-export function availableQuestions(questions: Question[], cards: CardSchedule, now: number) {
-  return questions
-    .filter((question) => (cards[question.id]?.dueAt ?? -Infinity) <= now)
-    .sort((a, b) => (cards[a.id]?.dueAt ?? Infinity) - (cards[b.id]?.dueAt ?? Infinity));
+export function solvedInCurrentPass(
+  attempts: readonly Attempt[],
+  chapterId: string,
+  questions: readonly Question[],
+  now: number,
+) {
+  const ids = new Set(questions.map(({ id }) => id));
+  const today = localCalendarDay(now);
+  const relevant = attempts
+    .filter((attempt) => attemptChapterId(attempt) === chapterId && localCalendarDay(Date.parse(attempt.completedAt)) === today)
+    .sort((a, b) => a.completedAt.localeCompare(b.completedAt));
+  const solved = new Set<string>();
+  for (const attempt of relevant) {
+    for (const review of attempt.reviews ?? []) {
+      if (!review.correct || !ids.has(review.questionId)) continue;
+      solved.add(review.questionId);
+      if (solved.size === ids.size) solved.clear();
+    }
+  }
+  return solved;
+}
+
+export function availableQuestions(
+  questions: Question[],
+  cards: CardSchedule,
+  now: number,
+  progress: ReadonlyMap<string, SubtopicProgress>,
+  solved: ReadonlySet<string>,
+  limit = CHAPTER_DAILY_GOAL,
+) {
+  const pools = new Map<string, Question[]>();
+  for (const question of questions) {
+    const card = cards[question.id];
+    if (solved.has(question.id) || (card?.known === false && card.dueAt > now)) continue;
+    const subtopic = question.subtopic ?? '';
+    const group = pools.get(subtopic) ?? [];
+    group.push(question);
+    pools.set(subtopic, group);
+  }
+
+  const isReady = ({ id }: Question) => (cards[id]?.dueAt ?? -Infinity) <= now;
+  const queue: Question[] = [];
+  const covered = new Set<string>();
+  let lastSubtopic: string | undefined;
+  while (pools.size && queue.length < limit) {
+    const groups = [...pools.keys()];
+    const unseen = groups.filter((id) => !covered.has(id));
+    const candidates = limit - queue.length <= unseen.length ? unseen : groups;
+    const weights = candidates.map((id) => (
+      (1.1 - subtopicRecall(progress.get(id), now))
+      * (pools.get(id)?.some(isReady) ? 2 : 1)
+      * (id === lastSubtopic ? 0.45 : 1)
+    ));
+    let draw = Math.random() * weights.reduce((total, weight) => total + weight, 0);
+    const selected = weights.findIndex((weight) => (draw -= weight) < 0);
+    const subtopic = candidates[selected < 0 ? candidates.length - 1 : selected];
+    const group = pools.get(subtopic)!;
+    const ready = group.filter(isReady);
+    const choices = ready.length ? ready : group;
+    const question = choices[Math.floor(Math.random() * choices.length)];
+    group.splice(group.indexOf(question), 1);
+    queue.push(question);
+    covered.add(subtopic);
+    lastSubtopic = subtopic;
+    if (!group.length) pools.delete(subtopic);
+  }
+  return queue;
 }

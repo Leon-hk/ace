@@ -1,6 +1,8 @@
 import { getQuestionProgress, updateTopicHlr, type Topic } from './hlr';
 import { getChapterSchedule, scheduleReview, type CardSchedule } from './cardScheduling';
-import type { Attempt, Course, CourseDetail, Upload } from './studyApi';
+import { MAX_HALF_LIFE_HOURS, subtopicRecall, updateSubtopic, type SubtopicProgress } from './subtopicScheduling';
+import { attemptChapterId, CHAPTER_DAILY_GOAL } from './streak';
+import type { Attempt, Course, CourseDetail, SubtopicRef, Upload } from './studyApi';
 
 export const demoModuleId = 'gbs';
 const moduleColors = ['iris', 'ocean', 'plum', 'rust'] as const;
@@ -9,6 +11,11 @@ export interface StudyTopic extends Topic {
   unitId: string;
   uploadId: string;
   cards: CardSchedule;
+  chapterId: string;
+  chapterTitle: string;
+  subtopics: SubtopicRef[];
+  subtopicProgress: Map<string, SubtopicProgress>;
+  perfectRounds: number;
 }
 
 export interface StudyModule {
@@ -24,27 +31,43 @@ function topicId(uploadId: string, unitId: string) {
   return `${uploadId}/${unitId}`;
 }
 
+const SUBTOPICS_PER_LESSON = 3;
+
 export function createModule(course: Course, index: number, detail?: CourseDetail): StudyModule {
   const uploads = detail?.uploads ?? [];
   const attempts = detail?.attempts ?? [];
   const topics = uploads.filter((upload) => upload.status === 'ready').flatMap((upload) =>
-    (upload.units ?? []).map((unit): StudyTopic => {
+    (upload.units ?? []).flatMap((unit): StudyTopic[] => {
       const [first, last] = unit.slideRange.split('-').map(Number);
       const slides = Math.max(1, (last || first || 1) - (first || 1) + 1);
-      return {
-        id: topicId(upload.uploadId, unit.unitId),
-        unitId: unit.unitId,
-        uploadId: upload.uploadId,
-        title: unit.title,
-        examWeight: slides,
-        slideShare: slides,
-        halfLifeHours: 24,
-        lastPracticed: 0,
-        reps: 0,
-        questions: [],
-        cards: Object.create(null),
-        questionCount: unit.questionCount,
-      };
+      const chapterId = topicId(upload.uploadId, unit.unitId);
+      const subtopics = unit.subtopics?.length ? unit.subtopics : [{ title: unit.title, questionIds: [] }];
+      const lessonCount = Math.ceil(subtopics.length / SUBTOPICS_PER_LESSON);
+      return Array.from({ length: lessonCount }, (_, lessonIndex) => {
+        const start = lessonIndex * SUBTOPICS_PER_LESSON;
+        const members = subtopics.slice(start, start + SUBTOPICS_PER_LESSON);
+        return {
+          id: `${chapterId}/${lessonIndex + 1}`,
+          chapterId,
+          chapterTitle: unit.title,
+          unitId: unit.unitId,
+          uploadId: upload.uploadId,
+          title: `Lesson ${lessonIndex + 1}`,
+          examWeight: slides / lessonCount,
+          slideShare: slides / lessonCount,
+          halfLifeHours: 24,
+          lastPracticed: 0,
+          reps: 0,
+          questions: [],
+          cards: Object.create(null),
+          subtopics: members,
+          subtopicProgress: new Map(),
+          perfectRounds: 0,
+          questionCount: unit.subtopics?.length
+            ? members.reduce((count, subtopic) => count + subtopic.questionIds.length, 0)
+            : unit.questionCount,
+        };
+      });
     }),
   );
 
@@ -52,18 +75,72 @@ export function createModule(course: Course, index: number, detail?: CourseDetai
   const byId = new Map(topics.map((topic) => [topic.id, {
     ...topic, examWeight: topic.examWeight / slides, slideShare: topic.slideShare / slides,
   }]));
-  for (const attempt of [...attempts].reverse().sort((a, b) => Date.parse(a.completedAt) - Date.parse(b.completedAt))) {
-    const id = topicId(attempt.uploadId, attempt.unitId);
-    const topic = byId.get(id);
-    if (!topic) continue;
-    const when = Date.parse(attempt.completedAt);
-    let progress = topic;
-    for (const review of attempt.reviews ?? []) {
-      progress.cards[review.questionId] = scheduleReview(progress.cards[review.questionId], review.correct, review.confidence, when);
-      const { updatedTopic } = updateTopicHlr(progress, review.correct, review.confidence, when);
-      progress = { ...progress, ...updatedTopic };
+  const byChapter = new Map<string, StudyTopic[]>();
+  const questionLessons = new Map<string, { lessonId: string; subtopic: string }>();
+  for (const topic of topics) {
+    const chapter = byChapter.get(topic.chapterId) ?? [];
+    chapter.push(topic);
+    byChapter.set(topic.chapterId, chapter);
+    for (const subtopic of topic.subtopics) {
+      for (const id of subtopic.questionIds) {
+        questionLessons.set(`${topic.chapterId}/${id}`, { lessonId: topic.id, subtopic: subtopic.title });
+      }
     }
-    byId.set(id, { ...progress, questionCount: topic.questionCount ?? (attempt.sessionId ? undefined : attempt.possible) });
+  }
+
+  const rounds = new Map<string, Map<string, { flawless: boolean; covered: Set<string> }>>();
+  for (const attempt of [...attempts].reverse().sort((a, b) => Date.parse(a.completedAt) - Date.parse(b.completedAt))) {
+    const chapterId = topicId(attempt.uploadId, attempt.unitId);
+    const chapter = byChapter.get(chapterId);
+    if (!chapter) continue;
+    const when = Date.parse(attempt.completedAt);
+    const roundKey = attempt.sessionId ? `${chapterId}/${attempt.sessionId}` : undefined;
+    const round = roundKey ? (rounds.get(roundKey) ?? new Map()) : undefined;
+    for (const review of attempt.reviews ?? []) {
+      const location = questionLessons.get(`${chapterId}/${review.questionId}`);
+      const fallback = chapter.length === 1 && !chapter[0].subtopics[0].questionIds.length ? chapter[0] : undefined;
+      const id = location?.lessonId ?? fallback?.id;
+      const subtopic = location?.subtopic ?? fallback?.subtopics[0].title;
+      if (!id || !subtopic) continue;
+      const topic = byId.get(id)!;
+      const previous = topic.cards[review.questionId];
+      const card = scheduleReview(previous, review.correct, review.confidence, when);
+      if (card !== previous) {
+        topic.cards[review.questionId] = card;
+        topic.subtopicProgress.set(subtopic, updateSubtopic(topic.subtopicProgress.get(subtopic), review.correct, review.confidence, when));
+        const { updatedTopic } = updateTopicHlr(topic, review.correct, review.confidence, when);
+        byId.set(id, {
+          ...topic, ...updatedTopic,
+          questionCount: topic.questionCount ?? (attempt.sessionId ? undefined : attempt.possible),
+          perfectRounds: review.correct ? topic.perfectRounds : 0,
+        });
+      }
+
+      if (round && review.subtopic) {
+        const result = round.get(id) ?? { flawless: true, covered: new Set<string>() };
+        result.flawless &&= review.correct;
+        result.covered.add(subtopic);
+        round.set(id, result);
+      }
+    }
+    if (roundKey && round) {
+      if (attempt.sessionComplete) {
+        for (const [id, result] of round) {
+          const lesson = byId.get(id)!;
+          if (result.flawless && result.covered.size === lesson.subtopics.length) {
+            lesson.perfectRounds = Math.min(2, lesson.perfectRounds + 1);
+            if (lesson.perfectRounds === 2) {
+              for (const member of lesson.subtopics) {
+                lesson.subtopicProgress.set(member.title, { halfLifeHours: MAX_HALF_LIFE_HOURS, effectiveAt: when });
+              }
+            }
+          }
+        }
+        rounds.delete(roundKey);
+      } else {
+        rounds.set(roundKey, round);
+      }
+    }
   }
 
   return {
@@ -79,23 +156,37 @@ export function createModule(course: Course, index: number, detail?: CourseDetai
   };
 }
 
-export function getRecommendedTopic(module: StudyModule, now: number): StudyTopic | undefined {
-  const chapters = module.topics.map((topic) => ({
-    topic,
-    ...getChapterSchedule(topic.cards, getQuestionProgress(topic).total, now),
-  }));
+export function getModuleRecall(module: StudyModule, now: number) {
+  return module.topics.reduce((score, topic) => {
+    const recall = topic.subtopics.reduce(
+      (sum, subtopic) => sum + subtopicRecall(topic.subtopicProgress.get(subtopic.title), now),
+      0,
+    ) / topic.subtopics.length;
+    return score + recall * topic.examWeight;
+  }, 0);
+}
+
+export function getRecommendedChapter(
+  module: StudyModule,
+  dailyProgress: ReadonlyMap<string, number>,
+  now: number,
+): StudyTopic | undefined {
+  const available = module.topics.filter((topic) => topic.questionCount !== 0);
+  const unfinished = available.filter((topic) => (dailyProgress.get(topic.chapterId) ?? 0) < CHAPTER_DAILY_GOAL);
+  const candidates = unfinished.length ? unfinished : available;
   const latest = module.attempts.reduce<Attempt | undefined>(
     (recent, attempt) => !recent || attempt.completedAt > recent.completedAt ? attempt : recent,
     undefined,
   );
+  const recent = latest && candidates.find((topic) => topic.chapterId === attemptChapterId(latest));
+  if (recent && (latest?.sessionComplete === false || !unfinished.length)) return recent;
 
-  if (latest?.sessionComplete === false) {
-    const interruptedId = topicId(latest.uploadId, latest.unitId);
-    const interrupted = chapters.find(({ topic, due, newCount }) => topic.id === interruptedId && due + newCount > 0);
-    if (interrupted) return interrupted.topic;
-  }
-
-  return (chapters.find(({ due }) => due > 0) ?? chapters.find(({ newCount }) => newCount > 0))?.topic;
+  const scheduled = candidates.map((topic) => ({
+    topic,
+    ...getChapterSchedule(topic.cards, getQuestionProgress(topic).total, now),
+  }));
+  return (scheduled.find(({ due }) => due > 0) ?? scheduled.find(({ newCount }) => newCount > 0))?.topic
+    ?? candidates[0];
 }
 
 export function getModuleProgress(module: StudyModule) {

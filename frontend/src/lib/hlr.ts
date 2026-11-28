@@ -4,6 +4,7 @@ export interface Question {
   id: string;
   prompt: string;
   options: string[];
+  subtopic?: string;
 }
 
 export interface Topic {
@@ -30,23 +31,6 @@ export interface HlrUpdateResult {
   oldHalfLife: number;
   newHalfLife: number;
   diagnosis: 'mastered' | 'lucky_guess' | 'critical_gap' | 'needs_review';
-}
-
-// Duolingo Half-Life Regression: p = 2^(-delta_t / h)
-export function getRecallProbability(topic: Topic, simulatedNow: number): number {
-  if (topic.lastPracticed === 0) return 0;
-  const deltaHours = Math.max(0, (simulatedNow - topic.lastPracticed) / (1000 * 3600));
-  return Math.pow(2, -deltaHours / topic.halfLifeHours);
-}
-
-// Gewichtete Klausur-Bereitschaft über alle Themen (Exam Weight * Recall)
-export function getExamReadiness(topics: Topic[], simulatedNow: number): number {
-  const totalWeight = topics.reduce((sum, t) => sum + t.examWeight, 0) || 1;
-  const weightedSum = topics.reduce(
-    (sum, t) => sum + t.examWeight * getRecallProbability(t, simulatedNow),
-    0
-  );
-  return weightedSum / totalWeight;
 }
 
 // Aktualisiert Halbwertszeit inkl. Metakognition ("Illusion of Competence")

@@ -10,6 +10,7 @@ from uuid import uuid4
 from botocore.exceptions import BotoCoreError, ClientError
 from pypdf.errors import PdfReadError
 
+from .curriculum_units import unit_metadata
 from .study_store import ConfigurationError, StudyStore, encode, key, s3_storage
 
 QUEUE_USER = "SYSTEM#UPLOADS"
@@ -126,15 +127,6 @@ def renew_lease(store, job, token, done, stopped, write_lock):
         except (BotoCoreError, ClientError):
             logger.warning("Could not renew the lease for upload job %s", job["recordKey"])
             return
-
-
-def unit_metadata(unit):
-    return {
-        "unitId": unit["unit_id"],
-        "title": unit["topic_name"],
-        "slideRange": unit["slide_range"],
-        "questionCount": len(unit["questions"]),
-    }
 
 
 def process_upload(store, job, token, stopped, write_lock):

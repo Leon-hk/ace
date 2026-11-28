@@ -36,8 +36,8 @@ export function StreakButton({ streak, size = 26 }: { streak: DailyStreak; size?
   const message = practicedToday
     ? 'Your streak is secured for today! Want to keep going? Pick another lesson to practice.'
     : days > 0
-      ? 'Finish a lesson today to keep your streak going. I’m rooting for you!'
-      : 'Finish a lesson today to start your streak. Let’s give it a go!';
+      ? 'Reach your daily goal in a chapter to keep your streak going. I’m rooting for you!'
+      : 'Reach your daily goal in a chapter to start your streak. Let’s give it a go!';
 
   return (
     <>

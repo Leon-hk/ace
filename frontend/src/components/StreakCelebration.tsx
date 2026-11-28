@@ -3,7 +3,7 @@ import { AceBuddy } from './AceBuddy';
 import { StreakIcon } from './AppHeader';
 import { Confetti } from './Confetti';
 
-export function StreakCelebration({ streak }: { streak: number }) {
+export function StreakCelebration({ streak, onDismiss }: { streak: number; onDismiss: () => void }) {
   const reduceMotion = useReducedMotion();
 
   return (
@@ -13,7 +13,6 @@ export function StreakCelebration({ streak }: { streak: number }) {
       exit={{ opacity: 0 }}
       transition={{ duration: 0.2 }}
       className="pointer-events-none fixed inset-0 z-50 grid place-items-center overflow-hidden bg-ace-strong/25 p-5"
-      role="status"
     >
       <Confetti count={64} originY="56%" />
       <motion.div
@@ -22,11 +21,20 @@ export function StreakCelebration({ streak }: { streak: number }) {
         transition={{ type: 'spring', stiffness: 300, damping: 17 }}
         className="w-full max-w-xs rounded-[2rem] border border-ace/20 bg-ace-soft p-5 text-ace-strong shadow-xl"
       >
-        <div className="mb-3 flex items-center justify-center gap-2 text-2xl font-black text-slate-900">
-          <span className="flex"><StreakIcon size={34} /></span>
-          {streak} {streak === 1 ? 'day' : 'days'} in a row
+        <div role="status">
+          <div className="mb-3 flex items-center justify-center gap-2 text-2xl font-black text-slate-900">
+            <span className="flex"><StreakIcon size={34} /></span>
+            {streak} {streak === 1 ? 'day' : 'days'} in a row
+          </div>
+          <AceBuddy mood="happy" message="Nice work! Your streak is secured for today." />
         </div>
-        <AceBuddy mood="happy" message="Nice work! Your streak is secured for today." />
+        <button
+          type="button"
+          onClick={onDismiss}
+          className="pointer-events-auto mt-4 w-full cursor-pointer rounded-xl bg-ace px-4 py-2.5 text-sm font-bold text-white hover:bg-ace-strong"
+        >
+          Close
+        </button>
       </motion.div>
     </motion.div>
   );

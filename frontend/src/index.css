@@ -158,20 +158,6 @@ body {
 .lesson-ring-track { stroke: color-mix(in srgb, var(--module-accent) 30%, var(--module-panel)); }
 .lesson-ring-progress { stroke: var(--module-strong); }
 
-.lesson-review-icon {
-  position: absolute;
-  right: -1.25rem;
-  bottom: -0.5rem;
-  display: grid;
-  place-items: center;
-  width: 1.65rem;
-  height: 1.65rem;
-  border: 2px solid var(--module-panel);
-  border-radius: 50%;
-  background: var(--color-streak-soft);
-  color: var(--color-streak);
-}
-
 .lesson-stop:hover .lesson-disc { transform: translateY(-3px); }
 .lesson-stop:active .lesson-disc { transform: translateY(4px); }
 .lesson-stop:focus-visible { outline: 3px solid var(--module-accent); outline-offset: 5px; }
