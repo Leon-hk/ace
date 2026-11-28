@@ -1,20 +1,23 @@
 import type { CSSProperties } from 'react';
-import { Check, Coffee, Flag, Lightbulb, Puzzle } from 'lucide-react';
+import { Check } from 'lucide-react';
 import type { StudyTopic } from '../lib/modules';
 import { CHAPTER_DAILY_GOAL } from '../lib/streak';
+import { unitPath } from '../lib/studyApi';
+import { StudySummaryPanel } from './StudySummaryPanel';
 
 const stops = [30, 64, 76, 44, 24, 52];
 const progressArc = 'M34 93 A46 46 0 1 1 66 93';
-const chapterIcons = [Lightbulb, Coffee, Puzzle, Flag];
+const planetSurfaces = ['cloud', 'crater', 'rings'];
 
 interface LearningPathProps {
+  courseId: string;
   topics: StudyTopic[];
   recommendedChapterId?: string;
   dailyProgress: ReadonlyMap<string, number>;
   onStart: (id: string) => void;
 }
 
-export function LearningPath({ topics, recommendedChapterId, dailyProgress, onStart }: LearningPathProps) {
+export function LearningPath({ courseId, topics, recommendedChapterId, dailyProgress, onStart }: LearningPathProps) {
   const chapters = new Map<string, StudyTopic[]>();
   for (const topic of topics) {
     const lessons = chapters.get(topic.chapterId) ?? [];
@@ -26,11 +29,11 @@ export function LearningPath({ topics, recommendedChapterId, dailyProgress, onSt
   return (
     <ol className="learning-path">
       {stations.map(([chapterId, lessons], index) => {
+        const chapter = lessons[0];
         const position = stops[index % stops.length];
         const next = stops[(index + 1) % stops.length];
         const recommended = chapterId === recommendedChapterId;
         const progress = (dailyProgress.get(chapterId) ?? 0) / CHAPTER_DAILY_GOAL * 100;
-        const ChapterIcon = progress === 100 ? Check : chapterIcons[index % chapterIcons.length];
         return (
           <li key={chapterId} className="path-stop" style={{ '--stop': `${position}%` } as CSSProperties}>
             {index < stations.length - 1 && (
@@ -45,23 +48,34 @@ export function LearningPath({ topics, recommendedChapterId, dailyProgress, onSt
                 />
               </svg>
             )}
-            <button type="button" className="lesson-stop" onClick={() => onStart(chapterId)}>
-              <span className={`lesson-disc ${recommended ? 'lesson-disc--recommended' : ''}`}>
-                <svg className="lesson-ring" viewBox="0 0 100 100" aria-hidden="true">
-                  <path className="lesson-ring-track" d={progressArc} />
-                  {progress > 0 && (
-                    <path className="lesson-ring-progress" d={progressArc} pathLength="100" strokeDasharray={`${progress} 100`} />
-                  )}
-                </svg>
-                <ChapterIcon aria-hidden="true" size={32} strokeWidth={2.2} />
-              </span>
-              <span className="lesson-label">
-                <span className="block text-sm font-extrabold text-module-ink sm:text-base">{lessons[0].chapterTitle}</span>
-                <span className="mt-2 inline-block rounded-md bg-module-soft px-1.5 py-0.5 text-xs font-black tabular-nums text-module-strong">
-                  <span className="sr-only">Today’s progress </span>{Math.round(progress)}%
+            <div className="lesson-node">
+              <button type="button" className="lesson-stop" aria-label={`Practice ${chapter.chapterTitle}`} onClick={() => onStart(chapterId)}>
+                {recommended && <span className="lesson-callout">Practice next</span>}
+                <span data-surface={planetSurfaces[index % planetSurfaces.length]} className={`lesson-disc ${recommended ? 'lesson-disc--recommended' : ''}`}>
+                  <svg className="lesson-ring" viewBox="0 0 100 100" aria-hidden="true">
+                    <path className="lesson-ring-track" d={progressArc} />
+                    {progress > 0 && (
+                      <path className="lesson-ring-progress" d={progressArc} pathLength="100" strokeDasharray={`${progress} 100`} />
+                    )}
+                  </svg>
+                  {progress === 100 && <Check className="planet-check" aria-hidden="true" size={24} strokeWidth={2.5} />}
                 </span>
-              </span>
-            </button>
+              </button>
+              <div className="relative max-w-[calc(100%-5rem)] sm:max-w-full">
+                <div className="lesson-label text-center">
+                  <p className="text-sm font-extrabold text-module-ink sm:text-base">{chapter.chapterTitle}</p>
+                  <span className="mt-1.5 inline-block rounded-md bg-module-soft px-1.5 py-0.5 text-xs font-black tabular-nums text-module-strong">
+                    <span className="sr-only">Today’s progress </span>{Math.round(progress)}%
+                  </span>
+                </div>
+                <div className="absolute top-0.5 right-full mr-2">
+                  <StudySummaryPanel
+                    chapterTitle={chapter.chapterTitle}
+                    unitPath={unitPath(courseId, chapter.uploadId, chapter.unitId)}
+                  />
+                </div>
+              </div>
+            </div>
           </li>
         );
       })}

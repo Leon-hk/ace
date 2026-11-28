@@ -45,7 +45,7 @@ export function StreakButton({ streak, size = 26 }: { streak: DailyStreak; size?
         aria-label={`Streak: ${title}`}
         title="View streak"
         onClick={() => dialog.current?.showModal()}
-        className="flex cursor-pointer items-center gap-1.5 rounded-xl px-2 py-1.5 text-lg font-black tabular-nums text-slate-900 hover:bg-ace-soft"
+        className="flex cursor-pointer items-center gap-1.5 rounded-xl px-2 py-1.5 text-lg font-black tabular-nums text-module-ink hover:bg-ace-soft"
       >
         <StreakIcon size={size} />
         {days}
@@ -56,7 +56,7 @@ export function StreakButton({ streak, size = 26 }: { streak: DailyStreak; size?
         onClick={(event) => {
           if (event.target === event.currentTarget) event.currentTarget.close();
         }}
-        className="fixed inset-0 m-auto max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] max-w-sm overflow-auto rounded-3xl border border-ace/20 bg-ace-soft text-slate-900 shadow-xl backdrop:bg-slate-900/35"
+        className="fixed inset-0 m-auto max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] max-w-sm overflow-auto rounded-3xl border border-ace/20 bg-ace-soft text-module-ink shadow-xl backdrop:bg-slate-900/35"
       >
         <div className="p-5">
           <div className="mb-4 flex items-center gap-2">
@@ -67,7 +67,7 @@ export function StreakButton({ streak, size = 26 }: { streak: DailyStreak; size?
               autoFocus
               onClick={() => dialog.current?.close()}
               aria-label="Close streak"
-              className="ml-auto rounded-lg p-2 text-ace-strong hover:bg-white"
+              className="ml-auto rounded-lg p-2 text-ace-strong hover:bg-module-panel"
             >
               <X aria-hidden="true" size={18} />
             </button>
@@ -81,7 +81,7 @@ export function StreakButton({ streak, size = 26 }: { streak: DailyStreak; size?
 
 export function AppHeader({ inModule, quizActive = false, streak, onUpload, onRename, username, onSignOut }: AppHeaderProps) {
   return (
-    <header className="sticky top-0 z-30 border-b border-module-line bg-module-page/95 backdrop-blur-md">
+    <header className="universe-header sticky top-0 z-30 border-b border-module-line backdrop-blur-md">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 sm:px-6">
         <div className="flex items-center gap-3">
           <a href="#/" aria-label="ACE home" className="flex items-center gap-2.5 rounded-xl text-xl font-black tracking-tight text-ace-strong">
@@ -98,7 +98,7 @@ export function AppHeader({ inModule, quizActive = false, streak, onUpload, onRe
             </button>
           )}
           {!quizActive && inModule && onUpload && (
-            <button type="button" onClick={onUpload} className="flex items-center gap-1.5 rounded-xl bg-ace px-3 py-2 text-xs font-bold text-white hover:bg-ace-strong">
+            <button type="button" onClick={onUpload} className="flex items-center gap-1.5 rounded-xl bg-ace px-3 py-2 text-xs font-bold text-white hover:bg-ace-hover">
               <Upload aria-hidden="true" size={15} />
               Upload PDF
             </button>

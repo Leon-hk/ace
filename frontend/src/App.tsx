@@ -11,7 +11,6 @@ import { AceBuddy, type BuddyMood } from './components/AceBuddy';
 import { CourseProgress } from './components/CourseProgress';
 import { StreakCelebration } from './components/StreakCelebration';
 import { LearningPath } from './components/LearningPath';
-import { StudySummaryPanel } from './components/StudySummaryPanel';
 import { RenderedStudyText } from './components/RenderedStudyText';
 import { FeedbackSheet, feedbackHeight } from './components/FeedbackSheet';
 import { LessonComplete } from './components/LessonComplete';
@@ -74,14 +73,14 @@ export default function App() {
   }
 
   return (
-    <div data-theme="iris" className="min-h-screen bg-module-page text-module-ink">
+    <div data-theme="iris" className="universe-page min-h-screen text-module-ink">
       <AppHeader inModule={false} />
       {session.status === 'anonymous' && <SignIn onAccount={(account) => setSession({ status: 'signed-in', account })} />}
       {session.status === 'loading' && <p role="status" className="mx-auto max-w-md px-5 py-12">Opening ACE …</p>}
       {session.status === 'error' && (
         <main className="mx-auto max-w-md px-5 py-12">
-          <p role="alert" className="text-rose-700">{session.message}</p>
-          <button type="button" className="mt-3 text-sm font-bold text-module underline" onClick={() => setRetry(retry + 1)}>Try again</button>
+          <p role="alert" className="text-danger">{session.message}</p>
+          <button type="button" className="mt-3 text-sm font-bold text-module-strong underline" onClick={() => setRetry(retry + 1)}>Try again</button>
         </main>
       )}
     </div>
@@ -316,7 +315,7 @@ function Library({ account, onSignedOut }: { account: Account; onSignedOut: () =
 
   return (
     <MotionConfig reducedMotion="user">
-      <div data-theme={activeModule?.color ?? 'iris'} className="min-h-screen bg-module-page text-module-ink antialiased selection:bg-module-soft">
+      <div data-theme={activeModule?.color ?? 'iris'} className="universe-page min-h-screen text-module-ink antialiased selection:bg-module-soft">
         <AppHeader
           inModule={Boolean(moduleId)}
           quizActive={quizActive}
@@ -327,13 +326,13 @@ function Library({ account, onSignedOut }: { account: Account; onSignedOut: () =
           onSignOut={() => void signOut()}
         />
         {deletingCourseId && <p role="status" className="mx-auto max-w-5xl px-5 pt-4 text-sm font-semibold text-module-muted">Deleting course …</p>}
-        {actionError && <p role="alert" className="mx-auto max-w-5xl px-5 pt-4 text-sm font-semibold text-rose-700">{actionError}</p>}
+        {actionError && <p role="alert" className="mx-auto max-w-5xl px-5 pt-4 text-sm font-semibold text-danger">{actionError}</p>}
         {moduleId ? (
           <>
             {courseError && (
               <div className="mx-auto max-w-7xl px-5 pt-4 text-sm">
-                <p role="alert" className="text-rose-700">{courseError}</p>
-                <button type="button" className="mt-2 font-bold text-module underline" onClick={() => setRefreshDetails((value) => value + 1)}>Refresh course</button>
+                <p role="alert" className="text-danger">{courseError}</p>
+                <button type="button" className="mt-2 font-bold text-module-strong underline" onClick={() => setRefreshDetails((value) => value + 1)}>Refresh course</button>
               </div>
             )}
             {activeModule && activeDetail ? (
@@ -353,8 +352,8 @@ function Library({ account, onSignedOut }: { account: Account; onSignedOut: () =
           </>
         ) : listError ? (
           <main className="mx-auto max-w-5xl px-5 py-7">
-            <p role="alert" className="text-rose-700">{listError}</p>
-            <button type="button" className="mt-3 text-sm font-bold text-module underline" onClick={() => setReloadLibrary(reloadLibrary + 1)}>Retry course list</button>
+            <p role="alert" className="text-danger">{listError}</p>
+            <button type="button" className="mt-3 text-sm font-bold text-module-strong underline" onClick={() => setReloadLibrary(reloadLibrary + 1)}>Retry course list</button>
           </main>
         ) : !courses ? (
           <p role="status" className="mx-auto max-w-5xl px-5 py-7">Loading your courses …</p>
@@ -422,7 +421,6 @@ type Lesson = {
   goalAlreadyMetOnDay: number | null;
   solved: Set<string>;
   pendingRetries: Set<string>;
-  summary: string;
   path: string;
   sessionId: string;
 };
@@ -532,7 +530,6 @@ function StudyPage({ studyModule, onQuizActive, streak, retrying, deleting, onDe
         bank: questions,
         solved,
         pendingRetries: new Set(),
-        summary: typeof unit.summary === 'string' ? unit.summary : '',
         path,
         sessionId: crypto.randomUUID(),
       });
@@ -703,15 +700,6 @@ function StudyPage({ studyModule, onQuizActive, streak, retrying, deleting, onDe
               </motion.div>
             </div>
 
-            {lesson?.summary && (
-              <StudySummaryPanel
-                key={lesson.path}
-                text={lesson.summary}
-                unitPath={lesson.path}
-                quizQuestionId={lastResult ? undefined : currentQuestion.id}
-              />
-            )}
-
             {/* Frage-Karte gleitet bei jeder neuen Frage rein */}
             <AnimatePresence mode="wait">
               <motion.div
@@ -720,9 +708,9 @@ function StudyPage({ studyModule, onQuizActive, streak, retrying, deleting, onDe
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: -48 }}
                 transition={{ type: 'spring', stiffness: 320, damping: 30 }}
-                className="rounded-3xl border border-stone-200 bg-white p-6 shadow-sm sm:p-7"
+                className="rounded-3xl border border-module-line bg-module-panel p-6 shadow-sm sm:p-7"
               >
-                <h2 ref={questionHeading} tabIndex={-1} className="scroll-mt-24 text-xl font-bold leading-snug text-slate-900">
+                <h2 ref={questionHeading} tabIndex={-1} className="scroll-mt-24 text-xl font-bold leading-snug text-module-ink">
                   <RenderedStudyText text={currentQuestion.prompt} inline />
                 </h2>
 
@@ -739,11 +727,11 @@ function StudyPage({ studyModule, onQuizActive, streak, retrying, deleting, onDe
                     const showRight = Boolean(lastResult) && isCorrectOpt;
 
                     let cardStyle =
-                      'border-stone-200 border-b-3 bg-white hover:border-module hover:bg-module-soft text-slate-800';
+                      'border-module-line border-b-3 bg-module-panel hover:border-module hover:bg-module-soft text-module-ink';
                     if (lastResult) {
                       if (isCorrectOpt) cardStyle = 'border-module border-b-3 bg-module-soft text-module-ink';
-                      else if (isSelected) cardStyle = 'border-rose-400 border-b-3 bg-rose-50 text-rose-950';
-                      else cardStyle = 'border-stone-200 bg-stone-50 text-slate-400';
+                      else if (isSelected) cardStyle = 'border-rose-400 border-b-3 bg-danger-surface text-danger';
+                      else cardStyle = 'border-module-line bg-module-page text-module-muted';
                     } else if (isSelected) {
                       cardStyle = 'border-module border-b-3 bg-module-soft text-module-ink';
                     }
@@ -771,7 +759,7 @@ function StudyPage({ studyModule, onQuizActive, streak, retrying, deleting, onDe
                           onClick={() => setSelectedOption(idx)}
                           className={`flex w-full items-center gap-3.5 rounded-2xl border px-4 py-3.5 text-left text-sm font-semibold transition-colors ${cardStyle}`}
                         >
-                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-black/5 font-mono text-xs font-bold">
+                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-module-strong/10 font-mono text-xs font-bold">
                             {String.fromCharCode(65 + idx)}
                           </span>
                           <RenderedStudyText text={opt} inline />
@@ -791,14 +779,14 @@ function StudyPage({ studyModule, onQuizActive, streak, retrying, deleting, onDe
                       disabled={pending || Boolean(lastResult)}
                       value={writtenAnswer}
                       onChange={(event) => setWrittenAnswer(event.target.value)}
-                      className="w-full rounded-2xl border border-module-line p-3 text-sm"
+                      className="w-full rounded-2xl border border-module-line bg-module-page p-3 text-sm"
                     />
                   </div>
                 )}
 
                 {!lastResult && (
-                  <div className="mt-6 border-t border-stone-100 pt-5">
-                    <div className="mb-2.5 text-sm font-bold text-slate-500">How confident are you? <span className="font-medium">(optional)</span></div>
+                  <div className="mt-6 border-t border-module-line pt-5">
+                    <div className="mb-2.5 text-sm font-bold text-module-muted">How confident are you? <span className="font-medium">(optional)</span></div>
                     <div className="grid grid-cols-3 gap-2.5">
                       {CONFIDENCE_OPTIONS.map((c) => (
                         <motion.button
@@ -810,7 +798,7 @@ function StudyPage({ studyModule, onQuizActive, streak, retrying, deleting, onDe
                           className={`rounded-2xl border border-b-3 py-3 text-sm font-bold transition-colors active:border-b ${
                             confidence === c.key
                               ? 'border-module-strong bg-module text-white'
-                              : 'border-stone-200 bg-stone-50 text-slate-700 hover:bg-stone-100'
+                              : 'border-module-line bg-module-page text-module-ink hover:bg-module-soft'
                           }`}
                         >
                           <span className="mr-1.5">{c.emoji}</span>
@@ -822,7 +810,7 @@ function StudyPage({ studyModule, onQuizActive, streak, retrying, deleting, onDe
                     <button
                       disabled={pending || (currentQuestion.options.length ? selectedOption === null : !writtenAnswer.trim())}
                       onClick={() => void handleSubmitAnswer()}
-                      className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-module-strong bg-module py-3.5 text-sm font-bold text-white transition hover:bg-module-strong active:translate-y-0.5 active:border-b-0 disabled:cursor-not-allowed disabled:border-stone-300 disabled:bg-stone-200 disabled:text-stone-400"
+                      className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-module-strong bg-module py-3.5 text-sm font-bold text-white transition hover:bg-module-hover active:translate-y-0.5 active:border-b-0 disabled:cursor-not-allowed disabled:border-module-line disabled:bg-module-soft disabled:text-module-muted"
                     >
                       {pending ? (currentQuestion.options.length ? 'Checking …' : 'Reviewing your answer …') : 'Check answer'}
                       <ArrowRight className="h-4 w-4" />
@@ -832,12 +820,12 @@ function StudyPage({ studyModule, onQuizActive, streak, retrying, deleting, onDe
                         type="button"
                         disabled={pending}
                         onClick={() => void handleSubmitAnswer(true)}
-                        className="mt-2 flex min-h-11 w-full cursor-pointer items-center justify-center rounded-xl border border-b-2 border-module-strong bg-module-soft px-5 py-2 text-sm font-extrabold text-module-ink transition-colors hover:bg-module-strong hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-module-strong disabled:cursor-not-allowed disabled:opacity-50"
+                        className="mt-2 flex min-h-11 w-full cursor-pointer items-center justify-center rounded-xl border border-b-2 border-module-strong bg-module-soft px-5 py-2 text-sm font-extrabold text-module-ink transition-colors hover:bg-module-hover hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-module-strong disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         I don’t know
                       </button>
                     )}
-                    {saveError && <p role="alert" className="mt-3 text-sm font-semibold text-rose-700">{saveError}</p>}
+                    {saveError && <p role="alert" className="mt-3 text-sm font-semibold text-danger">{saveError}</p>}
                   </div>
                 )}
               </motion.div>
@@ -853,7 +841,7 @@ function StudyPage({ studyModule, onQuizActive, streak, retrying, deleting, onDe
           >
             <div className="grid items-center gap-5 rounded-[2rem] border border-module-line bg-module-soft p-6 sm:p-8 lg:grid-cols-[1fr_minmax(20rem,0.8fr)]">
               <div>
-                <p className="mb-2 text-sm font-bold text-module">{courseTitle}</p>
+                <p className="mb-2 text-sm font-bold text-module-strong">{courseTitle}</p>
                 <h1 id="path-title" className="text-4xl font-black tracking-tight text-module-ink sm:text-5xl">Your learning path</h1>
               </div>
               <AceBuddy {...dashboardBuddy} playful />
@@ -874,12 +862,12 @@ function StudyPage({ studyModule, onQuizActive, streak, retrying, deleting, onDe
               </div>
               <div className="path-backdrop px-4 pt-10 sm:px-8">
                 {loadingLesson && <p role="status" className="mb-4 text-sm">Loading chapter …</p>}
-                {lessonError && <p role="alert" className="mb-4 text-sm text-rose-700">{lessonError}</p>}
+                {lessonError && <p role="alert" className="mb-4 text-sm text-rose-200">{lessonError}</p>}
                 {topics.length > 0 ? (
-                  <LearningPath topics={topics} recommendedChapterId={recommendedTopic?.chapterId}
+                  <LearningPath courseId={studyModule.id} topics={topics} recommendedChapterId={recommendedTopic?.chapterId}
                     dailyProgress={chapterDailyProgress}
                     onStart={(chapterId) => void startSession(chapterId)} />
-                ) : <p className="pb-10 text-sm text-module-muted">Upload a PDF to create chapters for this course.</p>}
+                ) : <p className="pb-10 text-sm text-slate-200">Upload a PDF to create chapters for this course.</p>}
               </div>
             </div>}
             <CourseActivity studyModule={studyModule} retrying={retrying} deleting={deleting} onDelete={onDelete} onRetry={onRetry} />
@@ -924,7 +912,7 @@ function CourseActivity({ studyModule, retrying, deleting, onDelete, onRetry }: 
       {uploads.length > 0 && (
         <details className="group mt-5 rounded-3xl border border-module-line bg-module-panel">
           <summary className="flex cursor-pointer list-none items-center gap-2 rounded-3xl p-5 font-extrabold text-module-ink hover:bg-module-soft [&::-webkit-details-marker]:hidden">
-            <ChevronDown aria-hidden="true" size={16} className="shrink-0 -rotate-90 text-module group-open:rotate-0 motion-safe:transition-transform" />
+            <ChevronDown aria-hidden="true" size={16} className="shrink-0 -rotate-90 text-module-strong group-open:rotate-0 motion-safe:transition-transform" />
             Uploaded material
           </summary>
           <ul className="divide-y divide-module-line px-5 pb-4">
@@ -936,7 +924,7 @@ function CourseActivity({ studyModule, retrying, deleting, onDelete, onRetry }: 
                       {upload.status === 'queued' || upload.status === 'processing' ? (
                         <ProcessingIndicator label={upload.status === 'queued' ? 'Waiting to process' : 'Processing PDF'} />
                       ) : (
-                        <span className={upload.status === 'failed' ? 'font-bold text-rose-700' : 'text-module-muted'}>
+                        <span className={upload.status === 'failed' ? 'font-bold text-danger' : 'text-module-muted'}>
                           {uploadStatus[upload.status]}
                         </span>
                       )}
@@ -944,12 +932,12 @@ function CourseActivity({ studyModule, retrying, deleting, onDelete, onRetry }: 
                   <div className="flex flex-wrap items-center justify-end gap-2">
                     {upload.status === 'failed' && (
                       <>
-                        {upload.error && <p className="mr-auto text-rose-700">{upload.error}</p>}
+                        {upload.error && <p className="mr-auto text-danger">{upload.error}</p>}
                         <button
                           type="button"
                           disabled={retrying === upload.uploadId || deleting === upload.uploadId}
                           onClick={() => onRetry(upload.uploadId)}
-                          className="rounded-lg px-2 py-1.5 font-bold text-module hover:underline disabled:opacity-50"
+                          className="rounded-lg px-2 py-1.5 font-bold text-module-strong hover:underline disabled:opacity-50"
                         >
                           Retry processing
                         </button>
@@ -960,7 +948,7 @@ function CourseActivity({ studyModule, retrying, deleting, onDelete, onRetry }: 
                       onClick={() => onDelete(upload)}
                       disabled={Boolean(deleting) || retrying === upload.uploadId}
                       aria-label={`Delete ${upload.filename}`}
-                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1.5 font-bold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1.5 font-bold text-danger hover:bg-danger-surface disabled:opacity-50"
                     >
                       <Trash2 aria-hidden="true" size={15} />
                       {deleting === upload.uploadId ? 'Deleting …' : upload.status === 'deleting' ? 'Retry deletion' : 'Delete'}

@@ -13,7 +13,7 @@ export function StreakCelebration({ streak, onDismiss }: { streak: number; onDis
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.2 }}
-      className="pointer-events-none fixed inset-0 z-50 grid place-items-center overflow-hidden bg-ace-strong/25 p-5"
+      className="pointer-events-none fixed inset-0 z-50 grid place-items-center overflow-hidden bg-module-page/80 p-5"
     >
       <Confetti count={64} originY="56%" />
       <motion.div
@@ -23,7 +23,7 @@ export function StreakCelebration({ streak, onDismiss }: { streak: number; onDis
         className="w-full max-w-xs rounded-[2rem] border border-ace/20 bg-ace-soft p-5 text-ace-strong shadow-xl"
       >
         <div role="status">
-          <div className="mb-3 flex items-center justify-center gap-2 text-2xl font-black text-slate-900">
+          <div className="mb-3 flex items-center justify-center gap-2 text-2xl font-black text-module-ink">
             <span className="flex"><StreakIcon size={34} /></span>
             {streak} {streak === 1 ? 'day' : 'days'} in a row
           </div>
@@ -32,7 +32,7 @@ export function StreakCelebration({ streak, onDismiss }: { streak: number; onDis
         <button
           type="button"
           onClick={onDismiss}
-          className="pointer-events-auto mt-4 w-full cursor-pointer rounded-xl bg-ace px-4 py-2.5 text-sm font-bold text-white hover:bg-ace-strong"
+          className="pointer-events-auto mt-4 w-full cursor-pointer rounded-xl bg-ace px-4 py-2.5 text-sm font-bold text-white hover:bg-ace-hover"
         >
           Close
         </button>

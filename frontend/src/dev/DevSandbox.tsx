@@ -40,7 +40,7 @@ export default function DevSandbox() {
     setRun((value) => value + 1);
   }
 
-  const control = 'rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-bold hover:bg-emerald-50';
+  const control = 'rounded-lg border border-module-line px-2.5 py-1.5 text-xs font-bold hover:bg-ace-soft';
 
   return (
     <>
@@ -49,17 +49,17 @@ export default function DevSandbox() {
         <aside
           id="sandbox-controls"
           aria-label="Development sandbox controls"
-          className="fixed right-4 bottom-17 z-[70] max-h-[calc(100dvh-6rem)] w-[min(26rem,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-emerald-200 bg-white p-4 text-slate-900 shadow-xl"
+          className="fixed right-4 bottom-17 z-[70] max-h-[calc(100dvh-6rem)] w-[min(26rem,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-ace-strong/25 bg-module-panel p-4 text-module-ink shadow-xl"
         >
           <div className="flex items-center justify-between gap-2">
-            <h2 className="flex items-center gap-2 text-base font-black text-emerald-900">
+            <h2 className="flex items-center gap-2 text-base font-black text-ace-strong">
               <FlaskConical size={18} aria-hidden="true" /> Development sandbox
             </h2>
             <button type="button" aria-label="Hide sandbox controls" className={control} onClick={() => setOpen(false)}>
               <X size={16} aria-hidden="true" />
             </button>
           </div>
-          <p className="mt-2 text-xs text-slate-600">Only local test data. Uploads and answer grading are simulated.</p>
+          <p className="mt-2 text-xs text-module-muted">Only local test data. Uploads and answer grading are simulated.</p>
 
           <form className="mt-4 space-y-2" onSubmit={(event) => {
             event.preventDefault();
@@ -69,8 +69,8 @@ export default function DevSandbox() {
             <label className="block text-xs font-bold" htmlFor="sandbox-time">Local date and time</label>
             <div className="flex flex-wrap items-center gap-2">
               <input id="sandbox-time" type="datetime-local" required value={time} onChange={(event) => setTime(event.target.value)}
-                className="min-w-0 flex-1 rounded-lg border border-slate-200 px-2 py-1.5 text-xs" />
-              <button type="submit" className="rounded-lg bg-emerald-800 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-900">Set time</button>
+                className="min-w-0 flex-1 rounded-lg border border-module-line px-2 py-1.5 text-xs" />
+              <button type="submit" className="rounded-lg bg-ace px-3 py-1.5 text-xs font-bold text-white hover:bg-ace-hover">Set time</button>
             </div>
             <div className="flex flex-wrap gap-1.5">
               <button type="button" className={control} onClick={() => shiftDay(-1)}>−1 day</button>
@@ -79,23 +79,23 @@ export default function DevSandbox() {
               <button type="button" className={control} onClick={() => changeTime(studyNow() + 10 * 60_000)}>+10 min</button>
               <button type="button" className={control} onClick={() => changeTime(null)}>Real time</button>
             </div>
-            <p className="text-xs text-slate-600">Current time <time dateTime={new Date(now).toISOString()}>{new Date(now).toLocaleString()}</time></p>
+            <p className="text-xs text-module-muted">Current time <time dateTime={new Date(now).toISOString()}>{new Date(now).toLocaleString()}</time></p>
           </form>
 
           <label className="mt-4 flex items-center justify-between gap-2 text-xs font-bold">
             Grading
             <select value={stats.mode} onChange={(event) => setSandboxGrade(event.target.value as GradeMode)}
-              className="rounded-lg border border-slate-200 px-2 py-1.5 font-normal">
+              className="rounded-lg border border-module-line px-2 py-1.5 font-normal">
               <option value="normal">Use sample answers</option>
               <option value="correct">Always correct</option>
               <option value="incorrect">Always incorrect</option>
             </select>
           </label>
 
-          <div className="mt-4 border-t border-slate-200 pt-3">
+          <div className="mt-4 border-t border-module-line pt-3">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-1 text-xs">
               <h3 className="font-bold">Start a new test run</h3>
-              <span className="text-slate-600">Saved test answers {stats.saved}</span>
+              <span className="text-module-muted">Saved test answers {stats.saved}</span>
             </div>
             <div className="flex flex-wrap gap-1.5">
               <button type="button" className={control} onClick={() => startRun('clean')}>Reset test data</button>
@@ -110,7 +110,7 @@ export default function DevSandbox() {
         aria-expanded={open}
         aria-controls="sandbox-controls"
         onClick={() => { setOpen(!open); if (!open) setTime(dateInputValue(studyNow())); }}
-        className="fixed right-4 bottom-4 z-[70] flex items-center gap-2 rounded-xl bg-emerald-800 px-3.5 py-2 text-sm font-bold text-white shadow-lg hover:bg-emerald-900"
+        className="fixed right-4 bottom-4 z-[70] flex items-center gap-2 rounded-xl bg-ace px-3.5 py-2 text-sm font-bold text-white shadow-lg hover:bg-ace-hover"
       >
         <FlaskConical size={16} aria-hidden="true" /> Dev tools
       </button>

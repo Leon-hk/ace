@@ -96,6 +96,6 @@ export default function StudySummary({ text, inline = false }: { text: string; i
   return inline ? (
     <span className="quiz-math min-w-0 break-words" onCopy={copyMathAsLatex}>{content}</span>
   ) : (
-    <div className="study-summary mt-4 break-words text-slate-800" onCopy={copyMathAsLatex}>{content}</div>
+    <div className="study-summary mt-4 break-words text-module-ink" onCopy={copyMathAsLatex}>{content}</div>
   );
 }

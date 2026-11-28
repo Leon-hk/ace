@@ -26,7 +26,7 @@ export function AceBuddy({ mood, message, playful = false, onDismiss }: AceBuddy
 
   return (
     <motion.div
-      className="flex items-center gap-3 rounded-3xl border border-teal-900/10 bg-white/90 p-3.5 shadow-sm sm:gap-4"
+      className="flex items-center gap-3 rounded-3xl border border-ace-strong/20 bg-module-panel/95 p-3.5 shadow-sm sm:gap-4"
       onHoverStart={playful ? () => setHovered(true) : undefined}
       onHoverEnd={playful ? () => setHovered(false) : undefined}
     >
@@ -43,13 +43,20 @@ export function AceBuddy({ mood, message, playful = false, onDismiss }: AceBuddy
           ? { duration: 0.55, ease: 'easeInOut' }
           : { y: { duration: 2.8, repeat: Infinity, ease: 'easeInOut' } }}
       >
-        <ellipse cx="55" cy="90" rx="31" ry="6" fill="#dcece4" />
-        <path d="M27 63C8 59 7 76 23 77l13-4m47-10c19-4 20 13 4 14l-13-4" fill="#29a593" stroke="#195a51" strokeWidth="3" strokeLinejoin="round" />
-        <path d="M44 33C31 14 39 7 47 12c9 5 10 14 10 21m0 0C65 10 77 9 81 17c4 10-7 16-17 20" fill="#78d4a1" stroke="#195a51" strokeWidth="3" strokeLinejoin="round" />
-        <path d="M24 63c0-21 13-34 31-34s31 13 31 34c0 15-10 23-31 23s-31-8-31-23Z" fill="#66ceb6" stroke="#195a51" strokeWidth="3" />
-        <path d="M34 65c0-11 9-19 21-19s21 8 21 19c0 10-8 16-21 16s-21-6-21-16Z" fill="#f4f9e8" />
-        <path d="M31 79c-7 5-5 12 3 12 5 0 9-2 12-5m18 0c3 3 7 5 12 5 8 0 10-7 3-12" fill="#ffbe88" stroke="#195a51" strokeWidth="2.8" strokeLinecap="round" />
-        <path d="M37 46c2-4 6-7 11-8" fill="none" stroke="#bbf1d8" strokeWidth="3" strokeLinecap="round" />
+        <ellipse cx="55" cy="94" rx="31" ry="4" fill="#c8e7de" opacity=".65" />
+        <rect x="29" y="61" width="52" height="23" rx="9" fill="#318c81" stroke="#195a51" strokeWidth="2.5" />
+        <path d="M35 70 22 65c-8-3-11 5-5 9l17 8m41-11 11-10c6-5 12 1 7 7L78 82" fill="#edf9f4" stroke="#195a51" strokeWidth="2.5" strokeLinejoin="round" />
+        <path d="M37 82v7c0 4 9 5 13 1l5-5 5 5c4 4 13 3 13-1v-7" fill="#5ccbb1" stroke="#195a51" strokeWidth="2.5" strokeLinejoin="round" />
+        <path d="M36 70h38l2 10c0 5-8 7-21 7s-21-2-21-7Z" fill="#edf9f4" stroke="#195a51" strokeWidth="2.5" />
+        <rect x="49" y="75" width="12" height="7" rx="2.5" fill="#399b88" />
+        <path d="M55 76.5v4m-2-2h4" stroke="#f0fff6" strokeWidth="1.4" strokeLinecap="round" />
+        <circle cx="55" cy="48" r="34" fill="#edf9f4" stroke="#195a51" strokeWidth="3" />
+        <path d="M27 45c0-13 12-23 28-23s28 10 28 23v10c0 13-11 21-28 21s-28-8-28-21Z" fill="#195a51" />
+        <path d="M31 46c0-11 10-19 24-19s24 8 24 19v10c0 10-9 17-24 17s-24-7-24-17Z" fill="#9be2c5" />
+        <path d="M45 43c-7-11-5-17 0-14 5 2 8 6 10 11 3-8 9-11 13-9 2 2 0 9-5 13" fill="#5abf9f" stroke="#368b75" strokeWidth="1.8" strokeLinejoin="round" />
+        <path d="M35 45c1-5 5-9 10-11m25 31 4-6" fill="none" stroke="#f2fff8" strokeWidth="2.5" strokeLinecap="round" opacity=".85" />
+        <rect x="19" y="44" width="8" height="15" rx="4" fill="#54bfa8" stroke="#195a51" strokeWidth="2" />
+        <rect x="83" y="44" width="8" height="15" rx="4" fill="#54bfa8" stroke="#195a51" strokeWidth="2" />
         <ellipse cx="35" cy="66" rx="5" ry="3" fill="#f5a7a0" />
         <ellipse cx="75" cy="66" rx="5" ry="3" fill="#f5a7a0" />
         <path d={eyes[expression]} fill="none" stroke="#193831" strokeWidth={expression === 'happy' || expression === 'sleepy' ? 2.7 : 6} strokeLinecap="round" />
@@ -63,8 +70,8 @@ export function AceBuddy({ mood, message, playful = false, onDismiss }: AceBuddy
         {expression === 'thinking' && <path d="M92 23h.1m7-4h.1m7-6h.1" stroke="#195a51" strokeWidth="3" strokeLinecap="round" />}
       </motion.svg>
       <div className="min-w-0">
-        <div className="mb-1 text-sm font-extrabold text-teal-900">ACE</div>
-        <p className="text-sm leading-snug text-slate-700">{message}</p>
+        <div className="mb-1 text-sm font-extrabold text-ace-strong">ACEtronaut</div>
+        <p className="text-sm leading-snug text-module-ink">{message}</p>
       </div>
       {onDismiss && (
         <button
@@ -72,7 +79,7 @@ export function AceBuddy({ mood, message, playful = false, onDismiss }: AceBuddy
           onClick={onDismiss}
           aria-label="Hide ACE for this round"
           title="Hide ACE for this round"
-          className="ml-auto shrink-0 self-start rounded-lg p-1.5 text-slate-600 hover:bg-ace-soft"
+          className="ml-auto shrink-0 self-start rounded-lg p-1.5 text-module-muted hover:bg-ace-soft"
         >
           <X aria-hidden="true" size={17} />
         </button>

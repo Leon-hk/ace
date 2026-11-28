@@ -47,7 +47,7 @@ export function LessonComplete({ topicTitle, correct, total, streak, chapterGoal
         initial={{ opacity: 0, y: 14 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.15 }}
-        className="text-3xl font-black tracking-tight text-slate-900"
+        className="text-3xl font-black tracking-tight text-module-ink"
       >
         {title}
       </motion.h1>
@@ -61,7 +61,7 @@ export function LessonComplete({ topicTitle, correct, total, streak, chapterGoal
           initial={{ opacity: 0, y: 18, scale: 0.9 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ type: 'spring', stiffness: 300, damping: 20, delay: 0.35 }}
-          className="w-full rounded-2xl border border-module-line bg-module-panel p-3.5 text-slate-900"
+          className="w-full rounded-2xl border border-module-line bg-module-panel p-3.5 text-module-ink"
         >
           <div className="mb-1 flex items-center justify-center gap-1.5 text-xs font-semibold">
             <StreakIcon />
@@ -76,7 +76,7 @@ export function LessonComplete({ topicTitle, correct, total, streak, chapterGoal
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.9 }}
         onClick={onDone}
-        className="flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-module-strong bg-module py-3.5 text-sm font-bold text-white transition hover:bg-module-strong active:translate-y-0.5 active:border-b-0"
+        className="flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-module-strong bg-module py-3.5 text-sm font-bold text-white transition hover:bg-module-hover active:translate-y-0.5 active:border-b-0"
       >
         Back to learning path
         <ArrowRight className="h-4 w-4" />

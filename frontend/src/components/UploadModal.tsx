@@ -94,18 +94,18 @@ export function UploadModal({ open, onClose, course, onQueued }: UploadModalProp
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 8 }}
             onClick={(event) => event.stopPropagation()}
-            className="max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-3xl border border-stone-200 bg-module-page p-6 shadow-2xl"
+            className="max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-3xl border border-module-line bg-module-page p-6 shadow-2xl"
           >
             <div className="mb-5 flex items-start justify-between gap-3">
               <div>
-                <h2 id="upload-title" className="text-xl font-extrabold text-slate-900">{course ? 'Add course material' : 'Create a course with ACE'}</h2>
+                <h2 id="upload-title" className="text-xl font-extrabold text-module-ink">{course ? 'Add course material' : 'Create a course with ACE'}</h2>
               </div>
               <button
                 type="button"
                 aria-label="Close upload"
                 disabled={isProcessing}
                 onClick={closeUpload}
-                className="rounded-full p-2 text-slate-600 hover:bg-stone-200 disabled:opacity-35"
+                className="rounded-full p-2 text-module-muted hover:bg-module-soft disabled:opacity-35"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -118,7 +118,7 @@ export function UploadModal({ open, onClose, course, onQueued }: UploadModalProp
             ) : (
               <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void handleGenerate(); }}>
                 {!course && (
-                  <label className="block text-sm font-bold text-slate-900">
+                  <label className="block text-sm font-bold text-module-ink">
                     Course name
                     <input
                       type="text"
@@ -127,11 +127,11 @@ export function UploadModal({ open, onClose, course, onQueued }: UploadModalProp
                       placeholder="Enter a name or choose a PDF"
                       maxLength={100}
                       required
-                      className="mt-2 block w-full rounded-xl border border-stone-300 bg-white px-3 py-2 font-normal focus:border-ace focus:outline-ace"
+                      className="mt-2 block w-full rounded-xl border border-module-line bg-module-panel px-3 py-2 font-normal focus:border-ace focus:outline-ace"
                     />
                   </label>
                 )}
-                <label className="flex cursor-pointer flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-stone-300 bg-white p-5 text-center hover:border-ace focus-within:border-ace">
+                <label className="flex cursor-pointer flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-module-line bg-module-panel p-5 text-center hover:border-ace focus-within:border-ace">
                   <input
                     type="file"
                     accept=".pdf,application/pdf"
@@ -147,7 +147,7 @@ export function UploadModal({ open, onClose, course, onQueued }: UploadModalProp
                     }}
                   />
                   <UploadCloud className="text-ace-strong" />
-                  <span className="text-sm font-bold text-slate-900">{files.length ? 'Add more PDFs' : 'Choose PDFs'}</span>
+                  <span className="text-sm font-bold text-module-ink">{files.length ? 'Add more PDFs' : 'Choose PDFs'}</span>
                 </label>
                 {files.length > 0 && (
                   <ul aria-label="Selected PDFs" className="max-h-44 divide-y divide-module-line overflow-y-auto rounded-xl border border-module-line">
@@ -155,21 +155,21 @@ export function UploadModal({ open, onClose, course, onQueued }: UploadModalProp
                       <li key={uploadId} className="flex items-start gap-2 px-3 py-2 text-sm">
                         <FileText aria-hidden="true" size={17} className="mt-1 shrink-0 text-ace-strong" />
                         <div className="min-w-0 flex-1">
-                          <p className="break-all font-semibold text-slate-900">{file.name}</p>
-                          {fileError && <p role="alert" className="text-rose-700">{fileError}</p>}
+                          <p className="break-all font-semibold text-module-ink">{file.name}</p>
+                          {fileError && <p role="alert" className="text-danger">{fileError}</p>}
                         </div>
-                        <button type="button" aria-label={`Remove ${file.name}`} onClick={() => setFiles((current) => current.filter((entry) => entry.uploadId !== uploadId))} className="rounded-lg p-1 text-slate-600 hover:bg-ace-soft">
+                        <button type="button" aria-label={`Remove ${file.name}`} onClick={() => setFiles((current) => current.filter((entry) => entry.uploadId !== uploadId))} className="rounded-lg p-1 text-module-muted hover:bg-ace-soft">
                           <X aria-hidden="true" size={16} />
                         </button>
                       </li>
                     ))}
                   </ul>
                 )}
-                {error && <p role="alert" className="text-sm font-semibold text-rose-700">{error}</p>}
+                {error && <p role="alert" className="text-sm font-semibold text-danger">{error}</p>}
                 <button
                   type="submit"
                   disabled={!files.length || (!course && !title.trim())}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-ace-strong bg-ace py-3.5 text-sm font-bold text-white hover:bg-ace-strong disabled:cursor-not-allowed disabled:border-stone-300 disabled:bg-stone-200 disabled:text-slate-500"
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl border-b-4 border-ace-strong bg-ace py-3.5 text-sm font-bold text-white hover:bg-ace-hover disabled:cursor-not-allowed disabled:border-module-line disabled:bg-module-soft disabled:text-module-muted"
                 >
                   <Sparkles className="h-4 w-4" />
                   {files.length === 1 ? 'Upload PDF' : files.length > 1 ? `Upload ${files.length} PDFs` : 'Upload PDFs'}

@@ -28,7 +28,7 @@ export function DeleteConfirmationDialog({ title, description, confirmLabel, onC
       className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-3xl border border-module-line bg-module-page text-module-ink shadow-xl backdrop:bg-slate-900/35"
     >
       <div className="p-6">
-        <div className="mb-4 grid size-11 place-items-center rounded-2xl bg-rose-100 text-rose-700">
+        <div className="mb-4 grid size-11 place-items-center rounded-2xl bg-danger-surface text-danger">
           <Trash2 aria-hidden="true" size={21} />
         </div>
         <h2 id="delete-confirmation-title" className="text-xl font-extrabold">{title}</h2>

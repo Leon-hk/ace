@@ -31,25 +31,25 @@ const THEMES = {
     title: 'Correct!',
     sheet: 'bg-module-soft text-module-ink',
     icon: 'bg-module text-white',
-    button: 'border-module-strong bg-module hover:bg-module-strong',
+    button: 'border-module-strong bg-module hover:bg-module-hover',
   },
   lucky_guess: {
     title: 'Good guess!',
-    sheet: 'bg-amber-100 text-amber-950',
-    icon: 'bg-amber-500 text-white',
-    button: 'border-amber-700 bg-amber-500 hover:bg-amber-400',
+    sheet: 'bg-warning-surface text-warning',
+    icon: 'bg-warning-action text-white',
+    button: 'border-warning/35 bg-warning-action hover:bg-warning-hover',
   },
   critical_gap: {
     title: 'Let’s revisit this soon',
-    sheet: 'bg-rose-100 text-rose-950',
-    icon: 'bg-rose-500 text-white',
-    button: 'border-rose-800 bg-rose-600 hover:bg-rose-500',
+    sheet: 'bg-danger-surface text-danger',
+    icon: 'bg-danger-action text-white',
+    button: 'border-danger/35 bg-danger-action hover:bg-danger-hover',
   },
   needs_review: {
     title: 'Keep practicing!',
-    sheet: 'bg-rose-100 text-rose-950',
-    icon: 'bg-rose-500 text-white',
-    button: 'border-rose-800 bg-rose-600 hover:bg-rose-500',
+    sheet: 'bg-danger-surface text-danger',
+    icon: 'bg-danger-action text-white',
+    button: 'border-danger/35 bg-danger-action hover:bg-danger-hover',
   },
 } as const;
 
@@ -93,7 +93,7 @@ export function FeedbackSheet({
         aria-valuemax={MAX_SIZE}
         aria-valuenow={Math.round(size)}
         tabIndex={0}
-        className="grid h-6 shrink-0 touch-none cursor-row-resize select-none place-items-center border-t border-current/20 hover:bg-black/5 focus-visible:outline-2 focus-visible:-outline-offset-2"
+        className="grid h-6 shrink-0 touch-none cursor-row-resize select-none place-items-center border-t border-current/20 hover:bg-module-strong/10 focus-visible:outline-2 focus-visible:-outline-offset-2"
         onPointerDown={(event) => {
           if (!event.isPrimary || event.button !== 0) return;
           event.currentTarget.setPointerCapture(event.pointerId);
@@ -155,7 +155,7 @@ export function FeedbackSheet({
                       {isCorrect && <h4 className="text-sm font-extrabold">Optional tips</h4>}
                       <ul className="mt-1.5 space-y-2.5 text-sm">
                         {issues.map(({ quote, reason, correction }, index) => (
-                          <li key={index} className="space-y-1.5 rounded-xl bg-white/70 p-3">
+                          <li key={index} className="space-y-1.5 rounded-xl bg-module-panel/85 p-3">
                             {quote && <blockquote className="border-l-2 border-current/30 pl-2 font-semibold">“{quote}”</blockquote>}
                             <RenderedStudyText text={reason} inline />
                             <div>

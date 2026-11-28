@@ -30,20 +30,20 @@ export function SignIn({ onAccount }: { onAccount: (account: Account) => void })
         <form onSubmit={submit} className="mt-5 space-y-4">
           <label className="block text-sm font-bold">Username
             <input name="username" autoComplete="username" minLength={3} maxLength={32} required
-              className="mt-1 block w-full rounded-xl border border-module-line bg-white px-3 py-2" />
+              className="mt-1 block w-full rounded-xl border border-module-line bg-module-panel px-3 py-2" />
           </label>
           <label className="block text-sm font-bold">Password
             <input type="password" name="password" autoComplete={register ? 'new-password' : 'current-password'}
-              minLength={12} maxLength={128} required className="mt-1 block w-full rounded-xl border border-module-line bg-white px-3 py-2" />
+              minLength={12} maxLength={128} required className="mt-1 block w-full rounded-xl border border-module-line bg-module-panel px-3 py-2" />
           </label>
           {register && <p className="text-xs text-module-muted">Use at least 12 characters for your password.</p>}
-          {error && <p role="alert" className="text-sm font-semibold text-rose-700">{error}</p>}
+          {error && <p role="alert" className="text-sm font-semibold text-danger">{error}</p>}
           <button disabled={pending} className="w-full rounded-xl bg-module px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">
             {register ? 'Create account' : 'Sign in'}
           </button>
         </form>
         <button type="button" disabled={pending} onClick={() => { setRegister(!register); setError(''); }}
-          className="mt-4 text-sm font-bold text-module underline">
+          className="mt-4 text-sm font-bold text-module-strong underline">
           {register ? 'Already have an account? Sign in' : 'New to ACE? Create an account'}
         </button>
       </section>
