@@ -159,10 +159,7 @@ export default function SpaceQuest({ exitHref }: { exitHref: string }) {
     >
       <div className="space-quest">
         <header className="space-header">
-          <div>
-            <h1 id="space-quest-title">Lagrange Outpost</h1>
-            <p>{latestClue ? latestClue.clue : 'Follow the clues to uncover the treasure.'}</p>
-          </div>
+          <h1 id="space-quest-title">Lagrange Outpost</h1>
           <div className="space-header-actions">
             <span className="space-count" aria-live="polite">{clues}/{encounters.length} clues</span>
             <a href={exitHref} className="space-close">Back to learning path</a>
@@ -218,6 +215,7 @@ export default function SpaceQuest({ exitHref }: { exitHref: string }) {
         </div>
 
         <footer className="space-footer">
+          {latestClue && <p className="space-hint">{latestClue.clue}</p>}
           <button type="button" disabled={!nearby || paused} onClick={interact} aria-keyshortcuts="E">
             E to interact
           </button>

@@ -26,7 +26,7 @@ export function LearningPath({ courseId, topics, recommendedChapterId, dailyProg
   }
 
   const stations = [...chapters.entries()];
-  const spaceChapterId = getSpaceChapterId(courseId, topics);
+  const spaceChapterId = getSpaceChapterId(topics);
   return (
     <ol className="learning-path">
       {stations.map(([chapterId, lessons], index) => {

@@ -23,17 +23,17 @@ export const encounters = [
   {
     id: 'mira', name: 'Mira, the cartographer', x: 304, y: 285, color: '#69dfcb',
     question: 'A straight line passes through (0, 1) and (2, 5). What value does it give at x = 1?',
-    expected: [3], clue: 'Head southeast past the landing pad to the amber-roofed house. Talk to Kepler.',
+    expected: [3], clue: 'Head southeast past the landing pad to the amber-roofed house.',
   },
   {
     id: 'kepler', name: 'Kepler, the mechanic', x: 390, y: 425, color: '#f8b65e',
     question: 'Four points have distinct x-coordinates. What is the lowest degree bound that always guarantees an interpolating polynomial?',
-    expected: [3], clue: 'Follow the crater lake’s southern shore east. Find the lone blue rock with writing on it.',
+    expected: [3], clue: 'Follow the crater lake’s southern shore east.',
   },
   {
     id: 'inscription', name: 'Inscription on the blue rock', ...inscription,
     question: 'Which polynomial interpolates (0, 1), (1, 2), and (2, 5)?',
-    expected: [1, 0, 1], clue: 'Follow the lake’s east bank north. The treasure is between the twin blue crystals.',
+    expected: [1, 0, 1], clue: 'Follow the lake’s east bank north.',
   },
 ] as const;
 

@@ -1,6 +1,5 @@
 import io
 import json
-import os
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -15,24 +14,26 @@ from dotenv import load_dotenv
 from pypdf import PdfReader, PdfWriter
 from pypdf.errors import PdfReadError
 
+if __package__:
+    from .bedrock_settings import BEDROCK_MODEL_ID, BEDROCK_REGION
+else:
+    from bedrock_settings import BEDROCK_MODEL_ID, BEDROCK_REGION
+
 # Allow shell credentials to take precedence over local development settings.
 load_dotenv(Path(__file__).with_name(".env"))
-
-AWS_REGION = os.getenv("AWS_REGION", "eu-central-1")
-STAGE1_MODEL_ID = "eu.amazon.nova-lite-v1:0"
-STAGE2_MODEL_ID = "eu.amazon.nova-pro-v1:0"
 
 OUTLINE_PAGES_PER_REQUEST = 120
 UNIT_PAGES_PER_REQUEST = 75
 TARGET_PDF_SLICE_BYTES = 4_500_000
 MAX_NOVA_PDF_BYTES = 25_000_000
+MAX_TOOL_OUTPUT_TOKENS = 8192
 
 bedrock_config = Config(
     connect_timeout=15,
     read_timeout=300,
     retries={"max_attempts": 2, "mode": "standard"},
 )
-bedrock = boto3.client("bedrock-runtime", region_name=AWS_REGION, config=bedrock_config)
+bedrock = boto3.client("bedrock-runtime", region_name=BEDROCK_REGION, config=bedrock_config)
 
 # --- STAGE 1 SCHEMA: Coarse Chapter-Level Study Units ---
 OUTLINE_TOOL = {
@@ -166,6 +167,10 @@ class PdfSliceTooLarge(Exception):
     pass
 
 
+class InvalidToolOutput(RuntimeError):
+    pass
+
+
 class BoundedPdfBuffer(io.BytesIO):
     def __init__(self, byte_limit: int):
         super().__init__()
@@ -198,9 +203,11 @@ def invoke_bedrock_tool(
     tool_spec: dict,
     tool_name: str,
     pdf_bytes: bytes | None = None,
-    max_retries: int = 5,
+    max_retries: int = 6,
+    *,
+    max_tokens: int = MAX_TOOL_OUTPUT_TOKENS,
 ) -> dict:
-    """Calls Bedrock Converse with Tool Use and retries on network/throttling errors."""
+    """Call Bedrock Converse with a structured response."""
     content_blocks: list[dict] = []
     if pdf_bytes is not None:
         content_blocks.append(
@@ -214,6 +221,7 @@ def invoke_bedrock_tool(
         )
     content_blocks.append({"text": prompt})
 
+    retried_output = False
     for attempt in range(max_retries):
         try:
             response = bedrock.converse(
@@ -224,14 +232,15 @@ def invoke_bedrock_tool(
                     "toolChoice": {"tool": {"name": tool_name}},
                 },
                 inferenceConfig={
-                    "maxTokens": 8192,
-                    "temperature": 0.25,
+                    "maxTokens": max_tokens,
+                    "temperature": 0,
                 },
+                additionalModelRequestFields={"inferenceConfig": {"topK": 1}},
             )
-            for block in response["output"]["message"]["content"]:
-                if "toolUse" in block:
-                    return block["toolUse"]["input"]
-            raise RuntimeError("Model response did not include expected toolUse block.")
+            for block in response.get("output", {}).get("message", {}).get("content", []):
+                tool = block.get("toolUse", {})
+                if tool.get("name") == tool_name and isinstance(tool.get("input"), dict):
+                    return tool["input"]
         except (ReadTimeoutError, ConnectionClosedError) as e:
             if attempt < max_retries - 1:
                 sleep_s = 2 ** (attempt + 1)
@@ -240,7 +249,8 @@ def invoke_bedrock_tool(
                 continue
             raise
         except ClientError as e:
-            err_code = e.response["Error"]["Code"]
+            detail = e.response["Error"]
+            err_code = detail["Code"]
             if (
                 err_code in ("ThrottlingException", "ModelTimeoutException", "ServiceUnavailableException")
                 and attempt < max_retries - 1
@@ -249,7 +259,14 @@ def invoke_bedrock_tool(
                 print(f"  [{err_code}] Retrying in {sleep_s}s...")
                 time.sleep(sleep_s)
                 continue
-            raise
+            if err_code != "ModelErrorException" or "invalid sequence" not in detail.get("Message", "").lower():
+                raise
+
+        if pdf_bytes is not None or retried_output or attempt == max_retries - 1:
+            raise InvalidToolOutput(f"Nova Lite did not return valid structured output for {tool_name}.")
+        retried_output = True
+        max_tokens = MAX_TOOL_OUTPUT_TOKENS
+        content_blocks[-1] = {"text": prompt + "\nKeep the result concise and return it in one call to the requested tool."}
 
 
 def merge_small_topics(topics: list[dict], min_pages: int = 25) -> list[dict]:
@@ -301,10 +318,11 @@ def outline_section(reader, first_page, last_page, target_units, min_pages):
         f"{full_text}"
     )
     return invoke_bedrock_tool(
-        model_id=STAGE1_MODEL_ID,
+        model_id=BEDROCK_MODEL_ID,
         prompt=prompt,
         tool_spec=OUTLINE_TOOL,
         tool_name="export_topic_outline",
+        max_tokens=2048,
     )
 
 
@@ -393,22 +411,20 @@ def generate_large_unit_worker(
 ) -> dict:
     """
     Stage 2 Worker: Runs 1 summary request + 3 parallel question-batch requests
-    for a single chapter PDF slice (~45–48 unique subtopic-tagged questions total),
-    staying well under Nova Pro's 10,000-token output cap per request.
+    for a single chapter PDF slice (~45–48 unique subtopic-tagged questions total).
     """
     first, last = int(topic["start_page"]), int(topic["end_page"])
-    text_context = ""
     with reader_lock if reader_lock is not None else nullcontext():
+        slides = [(reader.pages[page - 1].extract_text() or "").strip()[:1200] for page in range(first, last + 1)]
         try:
             sliced_bytes = slice_pdf_pages(reader, first, last)
         except PdfSliceTooLarge:
             sliced_bytes = None
-            slides = [(reader.pages[page - 1].extract_text() or "").strip()[:1200] for page in range(first, last + 1)]
             if not any(slides):
                 raise PdfReadError("An oversized PDF slice has no extractable text.")
-            text_context = "\n\nSource slide text:\n" + "\n".join(
-                f"Slide {page}: {text}" for page, text in enumerate(slides, start=first)
-            )
+    text_context = "\n\nSource slide text:\n" + "\n".join(
+        f"Slide {page}: {text}" for page, text in enumerate(slides, start=first) if text
+    )
     subtopics = topic.get("subtopics") or [topic["topic_name"]]
     subtopics_str = ", ".join(subtopics[:25])
 
@@ -417,6 +433,17 @@ def generate_large_unit_worker(
         "Focus on applied problem-solving, concrete traces/calculations, and 'what happens if X fails/changes' scenarios (medium and hard).",
         "Focus on subtle misconceptions, trade-offs between competing approaches, and multi-concept exam transfer questions (hard).",
     ]
+
+    def generate_from_slides(prompt, tool_spec, tool_name):
+        request = {"model_id": BEDROCK_MODEL_ID, "tool_spec": tool_spec, "tool_name": tool_name, "max_tokens": 4096}
+        if sliced_bytes is not None:
+            try:
+                return invoke_bedrock_tool(prompt=prompt, pdf_bytes=sliced_bytes, **request)
+            except InvalidToolOutput:
+                if not any(slides):
+                    return invoke_bedrock_tool(prompt=prompt + "\nReturn a concise result.", pdf_bytes=sliced_bytes, **request)
+                print(f"  [Slides {first}–{last}] Retrying {tool_name} with extracted text.")
+        return invoke_bedrock_tool(prompt=prompt + text_context, **request)
 
     def fetch_summary() -> str:
         prompt = (
@@ -428,16 +455,14 @@ def generate_large_unit_worker(
             "Preserve literal LaTeX backslashes in the tool's JSON string, especially for commands like times and text. "
             "Call export_unit_summary with the result."
         )
-        res = invoke_bedrock_tool(
-            model_id=STAGE2_MODEL_ID,
-            prompt=prompt + text_context,
+        res = generate_from_slides(
+            prompt=prompt,
             tool_spec=SUMMARY_TOOL,
             tool_name="export_unit_summary",
-            pdf_bytes=sliced_bytes,
         )
         return res["compact_summary"]
 
-    def fetch_batch(batch_idx: int) -> list[dict]:
+    def fetch_batch(batch_idx: int, compact_summary: str) -> list[dict]:
         angle = batch_angles[batch_idx % len(batch_angles)]
         free_text_count = per_batch // 5
         mcq_count = per_batch - free_text_count
@@ -455,19 +480,18 @@ def generate_large_unit_worker(
             "Call export_question_batch with the result."
         )
         res = invoke_bedrock_tool(
-            model_id=STAGE2_MODEL_ID,
-            prompt=prompt + text_context,
+            model_id=BEDROCK_MODEL_ID,
+            prompt=prompt + text_context + "\n\nChapter summary from the source slides:\n" + compact_summary,
             tool_spec=QUESTION_BATCH_TOOL,
             tool_name="export_question_batch",
-            pdf_bytes=sliced_bytes,
+            max_tokens=max(2048, min(MAX_TOOL_OUTPUT_TOKENS, per_batch * 400)),
         )
         return res.get("questions", [])
 
+    compact_summary = fetch_summary()
     all_questions: list[dict] = []
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        summary_fut = pool.submit(fetch_summary)
-        batch_futs = [pool.submit(fetch_batch, i) for i in range(batches)]
-        compact_summary = summary_fut.result()
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        batch_futs = [pool.submit(fetch_batch, i, compact_summary) for i in range(batches)]
         for fut in batch_futs:
             all_questions.extend(fut.result())
 
@@ -526,7 +550,7 @@ def build_curriculum_two_stage(
 
         print(
             f"\nStage 2: Generating summaries + ~{batches_per_unit * questions_per_batch} questions/unit "
-            f"(unit_workers={unit_workers}) with Nova Pro..."
+            f"(unit_workers={unit_workers}) with Nova Lite..."
         )
         units_by_id = dict(completed_units or {})
         reader_lock = Lock()
@@ -572,7 +596,7 @@ if __name__ == "__main__":
 
     curriculum = build_curriculum_two_stage(
         input_pdf,
-        unit_workers=2,         # 2 units * 4 inner workers = max 8 concurrent Bedrock calls
+        unit_workers=2,         # 2 units * 3 inner workers = max 6 concurrent Bedrock calls
         batches_per_unit=3,     # 3 batches * 16 = ~48 questions per unit
         questions_per_batch=16,
     )

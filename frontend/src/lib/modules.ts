@@ -196,9 +196,10 @@ export function spaceHref(id: string) {
   return `${moduleHref(id)}/space`;
 }
 
-export function getSpaceChapterId(courseId: string, topics: readonly Pick<StudyTopic, 'chapterTitle' | 'chapterId'>[]) {
-  if (courseId !== demoModuleId) return undefined;
-  return topics.find((topic) => topic.chapterTitle.trim().toLowerCase() === 'prozesse und prozessorverwaltung')?.chapterId;
+export const spaceChapterTitle = 'Introduction to Interpolation and Polynomial Interpolation';
+
+export function getSpaceChapterId(topics: readonly Pick<StudyTopic, 'chapterTitle' | 'chapterId'>[]) {
+  return topics.find((topic) => topic.chapterTitle.trim().toLowerCase() === spaceChapterTitle.toLowerCase())?.chapterId;
 }
 
 export function readModuleRoute(hash = window.location.hash) {
